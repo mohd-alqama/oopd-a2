@@ -335,6 +335,76 @@ static void testAcquisition() {
     CHECK(acq.history().size() == 6);
 }
 
+
+static void testTaxes() {
+    Catalog c;
+    c.emplace<Book>("TB1", "Taxable Print Book",
+                    std::vector<std::string>{"Author"}, "ISBN-TB1", "Press",
+                    2025, Money::of(100));
+    c.emplace<ElectronicResource>(
+        "TE1", "Taxable Electronic Resource", "Publisher", 2026,
+        Money::of(100), "https://example.com",
+        LicenseModel::AnnualSubscription, Money::of(50));
+
+    Budget b(Money::of(1000));
+    b.setQuota(ResourceCategory::Book, {5, Money::of(1000)});
+    b.setQuota(ResourceCategory::ElectronicResource, {5, Money::of(1000)});
+
+    AcquisitionManager acq(c, b);
+    acq.setTaxRates({10, 5});
+
+    // Quotes preserve the pre-tax API and expose the tax-inclusive price.
+    CHECK(acq.quote("TB1", 1) == Money::of(100));
+    CHECK(acq.quotePostTax("TB1", 1) == Money::of(110));
+    CHECK(acq.quote("TE1", 1) == Money::of(150));
+    CHECK(acq.quotePostTax("TE1", 1) == Money::of(157, 50));
+
+    // Tax-inclusive costs are recorded and used for budget accounting.
+    const auto& printOrder = acq.purchase("TB1", 2);
+    CHECK(printOrder.approved);
+    CHECK(printOrder.cost == Money::of(200));
+    CHECK(printOrder.postTaxCost == Money::of(220));
+
+    const auto& electronicOrder = acq.purchase("TE1", 2);
+    CHECK(electronicOrder.approved);
+    CHECK(electronicOrder.cost == Money::of(250));
+    CHECK(electronicOrder.postTaxCost == Money::of(262, 50));
+    CHECK(acq.totalSpent() == Money::of(482, 50));
+    CHECK(b.spent() == Money::of(482, 50));
+
+    // A tax-inclusive cost that exceeds the remaining budget is rejected.
+    Catalog c2;
+    c2.emplace<Book>("QB1", "Quota Book",
+                     std::vector<std::string>{"Author"}, "ISBN-QB1", "Press",
+                     2025, Money::of(100));
+    Budget b2(Money::of(105));
+    b2.setQuota(ResourceCategory::Book, {2, Money::of(1000)});
+    AcquisitionManager quotaAcq(c2, b2);
+    quotaAcq.setTaxRates({10, 0});
+
+    std::string reason;
+    CHECK(!quotaAcq.canPurchase("QB1", 1, &reason));
+    CHECK(!reason.empty());
+    auto rejected = quotaAcq.processBatch({{"QB1", 1}});
+    CHECK(rejected.size() == 1);
+    CHECK(!rejected[0].approved);
+    CHECK(rejected[0].cost == Money::of(100));
+    CHECK(rejected[0].postTaxCost == Money::of(110));
+    CHECK(b2.spent() == Money::of(0));
+
+    // Reports contain pre-tax and post-tax order costs and totals.
+    std::ostringstream report;
+    acq.printReport(report);
+    CHECK(report.str().find("pre-tax") != std::string::npos);
+    CHECK(report.str().find("post-tax") != std::string::npos);
+    CHECK(report.str().find("Total pre-tax: 450.00") != std::string::npos);
+    CHECK(report.str().find("Total post-tax: 482.50") != std::string::npos);
+
+    // Invalid tax rates are rejected.
+    CHECK_THROWS(acq.setTaxRates({-1, 5}), std::invalid_argument);
+    CHECK_THROWS(acq.setTaxRates({5, 101}), std::invalid_argument);
+}
+
 int main() {
     testMoney();
     testResourcesAndCost();
@@ -342,6 +412,7 @@ int main() {
     testBudget();
     testJournalBudget();
     testAcquisition();
+    testTaxes();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return g_failures == 0 ? 0 : 1;
 }

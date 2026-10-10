@@ -81,7 +81,20 @@ int main() {
 
     AcquisitionManager acq(catalog, budget);
 
+    // Q6: configurable taxes for print and electronic acquisitions.
+    // Rates are percentages; adjust these values as required.
+    acq.setTaxRates({10, 5});
+
     std::cout << "\n=== Quotes ===\n";
+    std::cout << "5 copies of B002 (pre-tax) = "
+              << acq.quote("B002", 5) << "\n";
+    std::cout << "5 copies of B002 (post-tax) = "
+              << acq.quotePostTax("B002", 5) << "\n";
+    std::cout << "3 seats of R001 (pre-tax) = "
+              << acq.quote("R001", 3) << "\n";
+    std::cout << "3 seats of R001 (post-tax) = "
+              << acq.quotePostTax("R001", 3) << "\n";
+    std::cout << "Tax rates: print 10%, electronic 5%\n";
     std::cout << "5 copies of B002  = " << acq.quote("B002", 5) << "\n";
     std::cout << "10 copies of B001 = " << acq.quote("B001", 10)
               << "  (10% bulk discount)\n";

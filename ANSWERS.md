@@ -93,3 +93,26 @@ Hardcover books cost 120% of their listed price. For a listed unit price of 100.
 Print items receive a 10% discount when 10 or more copies are purchased. For example, 10 paperback copies priced at 450.00 each cost 4,050.00 after the discount. Hardcover pricing retains the 20% surcharge from Q4, with the bulk discount also applied when the quantity reaches 10 copies.
 
 For electronic resources, the first 50 seats are charged at the listed unit price, and each seat beyond the 50th costs half the listed unit price. The platform fee remains unchanged. For example, an electronic resource priced at 150.00 per seat with a 2,000.00 platform fee costs 9,575.00 for 51 seats.
+
+
+## Q6 — Taxes
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Added configurable tax rates for print and electronic resources using `TaxRates`.
+- Expressed tax rates as whole percentages, with defaults of 0% to preserve existing behavior unless rates are configured.
+- Retained `quote()` for pre-tax prices and added `quotePostTax()` for tax-inclusive prices.
+- Updated purchase records to store both pre-tax and post-tax costs.
+- Rounded tax to the nearest minor currency unit using integer arithmetic.
+- Used post-tax costs for overall budget and category quota checks.
+- Updated acquisition reports to display pre-tax and post-tax costs for each order and totals. `totalSpent()` reports approved post-tax spending.
+- Added tests for separate tax rates, tax-inclusive quotes, budget rejection caused by tax, report totals, and invalid tax rates.
+- Extended the demo to show configurable taxes, using 10% for print items and 5% for electronic items.
+
+### Written Answer — Taxes
+
+Print and electronic items use separate configurable tax rates. The pre-tax quote remains available through `quote()`, while `quotePostTax()` returns the cost including tax. Tax is rounded to the nearest minor currency unit.
+
+Purchase records and reports show both pre-tax and post-tax costs and totals. Budget and category quotas are checked against the post-tax cost, so a purchase can be rejected when its tax-inclusive cost exceeds the remaining allowance. The default tax rates are 0% to preserve existing behavior until rates are configured. The demo illustrates the feature with a 10% print tax rate and a 5% electronic tax rate.

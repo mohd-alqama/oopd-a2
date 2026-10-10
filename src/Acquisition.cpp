@@ -1,8 +1,10 @@
 #include "bookmgmt/Acquisition.h"
 
 #include <iomanip>
+#include <limits>
 #include <ostream>
 #include <stdexcept>
+#include <utility>
 
 #include "bookmgmt/Exceptions.h"
 
@@ -11,87 +13,170 @@ namespace bookmgmt {
 AcquisitionManager::AcquisitionManager(Catalog& catalog, Budget& budget)
     : catalog_(catalog), budget_(budget) {}
 
+void AcquisitionManager::setTaxRates(TaxRates rates) {
+    if (rates.printPercent < 0 || rates.printPercent > 100 ||
+        rates.electronicPercent < 0 || rates.electronicPercent > 100) {
+        throw std::invalid_argument("tax rates must be between 0 and 100 percent");
+    }
+    taxRates_ = rates;
+}
+
 Money AcquisitionManager::quote(const std::string& id, int quantity) const {
     return catalog_.get(id).costFor(quantity);
+}
+
+Money AcquisitionManager::calculatePostTaxCost(
+    const Resource& resource, int quantity) const {
+    const Money preTax = resource.costFor(quantity);
+    const int rate = resource.isDigital()
+                         ? taxRates_.electronicPercent
+                         : taxRates_.printPercent;
+    const std::int64_t base = preTax.minorUnits();
+
+    // Round tax to the nearest minor currency unit.
+    // Splitting the calculation reduces the risk of integer overflow.
+    const std::int64_t whole = base / 100;
+    const std::int64_t remainder = base % 100;
+
+    if (rate != 0 &&
+        whole > (std::numeric_limits<std::int64_t>::max() - 100) / rate) {
+        throw std::overflow_error("post-tax cost is too large");
+    }
+
+    const std::int64_t tax =
+        whole * rate + (remainder * rate + 50) / 100;
+
+    if (base > std::numeric_limits<std::int64_t>::max() - tax) {
+        throw std::overflow_error("post-tax cost is too large");
+    }
+
+    return Money::fromMinor(base + tax);
+}
+
+Money AcquisitionManager::quotePostTax(const std::string& id,
+                                       int quantity) const {
+    return calculatePostTaxCost(catalog_.get(id), quantity);
 }
 
 bool AcquisitionManager::canPurchase(const std::string& id, int quantity,
                                      std::string* reason) const {
     std::string why;
+
     if (const Resource* r = catalog_.find(id)) {
-        if (quantity <= 0)
+        if (quantity <= 0) {
             why = "quantity must be positive";
-        else
-            why = budget_.check(r->category(), quantity, r->costFor(quantity));
+        } else {
+            const Money postTaxCost = calculatePostTaxCost(*r, quantity);
+            why = budget_.check(r->category(), quantity, postTaxCost);
+        }
     } else {
         why = "resource not found: " + id;
     }
-    if (reason) *reason = why;
+
+    if (reason) {
+        *reason = why;
+    }
     return why.empty();
 }
 
-PurchaseRecord& AcquisitionManager::record(const Resource* r, const std::string& id,
-                                           int qty, Money cost, bool approved,
-                                           std::string reason) {
+PurchaseRecord& AcquisitionManager::record(
+    const Resource* r, const std::string& id, int qty, Money cost,
+    Money postTaxCost, bool approved, std::string reason) {
     history_.push_back(PurchaseRecord{
         nextOrderNo_++, id, r ? r->title() : std::string("(unknown)"),
-        r ? r->category() : ResourceCategory::Book, qty, cost, approved,
-        std::move(reason)});
+        r ? r->category() : ResourceCategory::Book, qty, cost, postTaxCost,
+        approved, std::move(reason)});
     return history_.back();
 }
 
-const PurchaseRecord& AcquisitionManager::purchase(const std::string& id, int quantity) {
-    const Resource& r = catalog_.get(id);        // may throw NotFoundError
-    const Money cost = r.costFor(quantity);      // may throw invalid_argument
-    budget_.commit(r.category(), quantity, cost);  // may throw quota/budget errors
+const PurchaseRecord& AcquisitionManager::purchase(const std::string& id,
+                                                    int quantity) {
+    const Resource& r = catalog_.get(id);
+
+    if (quantity <= 0) {
+        throw std::invalid_argument("quantity must be positive");
+    }
+
+    const Money preTaxCost = r.costFor(quantity);
+    const Money postTaxCost = calculatePostTaxCost(r, quantity);
+
+    budget_.commit(r.category(), quantity, postTaxCost);
     catalog_.addHoldings(id, quantity);
-    return record(&r, id, quantity, cost, true, {});
+
+    return record(&r, id, quantity, preTaxCost, postTaxCost, true, {});
 }
 
 std::vector<PurchaseRecord> AcquisitionManager::processBatch(
     const std::vector<PurchaseRequest>& reqs) {
     std::vector<PurchaseRecord> results;
     results.reserve(reqs.size());
+
     for (const auto& req : reqs) {
         const Resource* r = catalog_.find(req.resourceId);
-        Money cost;
+        Money preTaxCost;
+        Money postTaxCost;
         std::string why;
+
         if (!r) {
             why = "resource not found: " + req.resourceId;
         } else if (req.quantity <= 0) {
             why = "quantity must be positive";
         } else {
-            cost = r->costFor(req.quantity);
-            why = budget_.check(r->category(), req.quantity, cost);
+            preTaxCost = r->costFor(req.quantity);
+            postTaxCost = calculatePostTaxCost(*r, req.quantity);
+            why = budget_.check(r->category(), req.quantity, postTaxCost);
         }
 
         if (why.empty()) {
             results.push_back(purchase(req.resourceId, req.quantity));
         } else {
-            results.push_back(record(r, req.resourceId, req.quantity, cost, false, why));
+            results.push_back(record(r, req.resourceId, req.quantity,
+                                     preTaxCost, postTaxCost, false, why));
         }
     }
+
     return results;
 }
 
 Money AcquisitionManager::totalSpent() const {
     Money sum;
-    for (const auto& rec : history_)
-        if (rec.approved) sum += rec.cost;
+    for (const auto& rec : history_) {
+        if (rec.approved) {
+            sum += rec.postTaxCost;
+        }
+    }
     return sum;
 }
 
 void AcquisitionManager::printReport(std::ostream& os) const {
     os << "Order history (" << history_.size() << " orders)\n";
+
+    Money totalPreTax;
+    Money totalPostTax;
+
     for (const auto& rec : history_) {
         os << "  #" << std::setw(3) << std::left << rec.orderNo << " "
-           << (rec.approved ? "APPROVED" : "REJECTED") << "  " << std::setw(6)
-           << rec.resourceId << " x" << std::setw(3) << rec.quantity << " "
-           << std::setw(12) << std::right << rec.cost.toString() << std::left << "  "
-           << rec.title;
-        if (!rec.approved) os << "\n        reason: " << rec.reason;
+           << (rec.approved ? "APPROVED" : "REJECTED") << "  "
+           << std::setw(6) << rec.resourceId << " x"
+           << std::setw(3) << rec.quantity << " "
+           << "pre-tax " << std::setw(12) << std::right
+           << rec.cost.toString() << " post-tax "
+           << std::setw(12) << rec.postTaxCost.toString() << std::left
+           << "  " << rec.title;
+
+        if (!rec.approved) {
+            os << "\n        reason: " << rec.reason;
+        } else {
+            totalPreTax += rec.cost;
+            totalPostTax += rec.postTaxCost;
+        }
+
         os << "\n";
     }
+
+    os << "Total pre-tax: " << totalPreTax << "\n";
+    os << "Total post-tax: " << totalPostTax << "\n";
+    // Retain the existing summary label; spent includes tax.
     os << "Total spent: " << totalSpent() << "\n";
 }
 
