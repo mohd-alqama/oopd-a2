@@ -116,3 +116,22 @@ For electronic resources, the first 50 seats are charged at the listed unit pric
 Print and electronic items use separate configurable tax rates. The pre-tax quote remains available through `quote()`, while `quotePostTax()` returns the cost including tax. Tax is rounded to the nearest minor currency unit.
 
 Purchase records and reports show both pre-tax and post-tax costs and totals. Budget and category quotas are checked against the post-tax cost, so a purchase can be rejected when its tax-inclusive cost exceeds the remaining allowance. The default tax rates are 0% to preserve existing behavior until rates are configured. The demo illustrates the feature with a 10% print tax rate and a 5% electronic tax rate.
+
+## Q7 — Category Title Limits
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Added configurable title limits per resource category in `AcquisitionManager`.
+- Counted distinct catalogue resource IDs, so purchasing additional copies or seats of an already-purchased resource does not consume another title slot.
+- Kept title limits independent between categories, including separate limits for e-books and other electronic resources.
+- Left categories unlimited when no title limit is configured; added methods to set, query, and remove limits.
+- Checked the title limit during purchase validation, direct purchases, and batch processing.
+- Updated the count only after a purchase is approved, so rejected purchases do not consume title slots.
+- Added tests for title-limit enforcement, repeat purchases, independent category limits, unchanged holdings and budget after rejection, and batch processing.
+- Extended the demo with an example showing that a new title is rejected after the category limit is reached.
+
+### Written Answer — Category Title Limits
+
+A category can be configured with a maximum number of distinct titles that may be purchased. The acquisition manager tracks purchased resource IDs separately for each category. Buying more copies or seats of an existing resource does not increase the distinct-title count, while purchasing a new resource ID consumes another title slot. If the limit has been reached, a new title is rejected without changing budget usage or catalogue holdings. Categories without a configured title limit remain unlimited.

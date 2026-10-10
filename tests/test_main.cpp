@@ -405,6 +405,70 @@ static void testTaxes() {
     CHECK_THROWS(acq.setTaxRates({5, 101}), std::invalid_argument);
 }
 
+static void testTitleLimits() {
+    Catalog c;
+    c.emplace<Book>("Q7B1", "Title One", std::vector<std::string>{"Author"},
+                    "ISBN-Q7B1", "Press", 2025, Money::of(10));
+    c.emplace<Book>("Q7B2", "Title Two", std::vector<std::string>{"Author"},
+                    "ISBN-Q7B2", "Press", 2025, Money::of(10));
+    c.emplace<Book>("Q7B3", "Title Three", std::vector<std::string>{"Author"},
+                    "ISBN-Q7B3", "Press", 2025, Money::of(10));
+    c.emplace<EBook>(
+        "Q7E1", "Electronic Title", std::vector<std::string>{"Author"},
+        "ISBN-Q7E1", "Press", 2025, Money::of(10), "url",
+        EBookFormat::PDF, false, LicenseModel::Perpetual);
+
+    Budget b(Money::of(1000));
+    AcquisitionManager acq(c, b);
+    acq.setTitleLimit(ResourceCategory::Book, 2);
+    acq.setTitleLimit(ResourceCategory::EBook, 1);
+
+    CHECK(acq.titleLimit(ResourceCategory::Book).value() == 2);
+    CHECK(acq.titlesPurchased(ResourceCategory::Book) == 0);
+
+    acq.purchase("Q7B1", 3);
+    acq.purchase("Q7B1", 1);  // Repeat purchase: same title slot.
+    acq.purchase("Q7B2", 1);
+    CHECK(acq.titlesPurchased(ResourceCategory::Book) == 2);
+    CHECK(c.holdings("Q7B1") == 4);
+
+    std::string reason;
+    CHECK(!acq.canPurchase("Q7B3", 1, &reason));
+    CHECK(reason.find("title limit exceeded") != std::string::npos);
+
+    const Money spentBefore = b.spent();
+    const int holdingsBefore = c.holdings("Q7B3");
+    CHECK_THROWS(acq.purchase("Q7B3", 1), QuotaExceededError);
+    CHECK(b.spent() == spentBefore);
+    CHECK(c.holdings("Q7B3") == holdingsBefore);
+
+    // A different category has its own independent title limit.
+    acq.purchase("Q7E1", 1);
+    CHECK(acq.titlesPurchased(ResourceCategory::EBook) == 1);
+    CHECK(acq.titlesPurchased(ResourceCategory::Book) == 2);
+
+    // The batch must enforce the title limit as each request is processed.
+    Catalog c2;
+    c2.emplace<Book>("B1", "Batch One", std::vector<std::string>{"Author"},
+                     "ISBN-B1", "Press", 2025, Money::of(10));
+    c2.emplace<Book>("B2", "Batch Two", std::vector<std::string>{"Author"},
+                     "ISBN-B2", "Press", 2025, Money::of(10));
+    Budget b2(Money::of(1000));
+    AcquisitionManager batchAcq(c2, b2);
+    batchAcq.setTitleLimit(ResourceCategory::Book, 1);
+
+    const auto results = batchAcq.processBatch({{"B1", 1}, {"B2", 1}});
+    CHECK(results.size() == 2);
+    CHECK(results[0].approved);
+    CHECK(!results[1].approved);
+    CHECK(batchAcq.titlesPurchased(ResourceCategory::Book) == 1);
+    CHECK(c2.holdings("B2") == 0);
+
+    batchAcq.removeTitleLimit(ResourceCategory::Book);
+    CHECK(!batchAcq.titleLimit(ResourceCategory::Book).has_value());
+    CHECK(batchAcq.canPurchase("B2", 1));
+}
+
 int main() {
     testMoney();
     testResourcesAndCost();
@@ -413,6 +477,7 @@ int main() {
     testJournalBudget();
     testAcquisition();
     testTaxes();
+    testTitleLimits();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return g_failures == 0 ? 0 : 1;
 }

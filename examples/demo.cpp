@@ -137,5 +137,28 @@ int main() {
     } catch (const QuotaExceededError& e) {
         std::cout << "QuotaExceededError: " << e.what() << "\n";
     }
+    // Q7: Limit the number of distinct titles purchased per category.
+    std::cout << "\n=== Q7: Category title limits ===\n";
+    Catalog titleCatalog;
+    titleCatalog.emplace<Book>(
+        "L001", "Title Limit Example One", std::vector<std::string>{"Author"},
+        "ISBN-L001", "Press", 2026, Money::of(10));
+    titleCatalog.emplace<Book>(
+        "L002", "Title Limit Example Two", std::vector<std::string>{"Author"},
+        "ISBN-L002", "Press", 2026, Money::of(10));
+
+    Budget titleBudget(Money::of(1000));
+    AcquisitionManager titleAcq(titleCatalog, titleBudget);
+    titleAcq.setTitleLimit(ResourceCategory::Book, 1);
+    titleAcq.purchase("L001", 2);  // Two copies, one distinct title.
+    titleAcq.purchase("L001", 1);  // Same title: still one title slot.
+
+    std::string titleReason;
+    if (!titleAcq.canPurchase("L002", 1, &titleReason)) {
+        std::cout << "New title rejected: " << titleReason << "\n";
+    }
+    std::cout << "Distinct Book titles purchased: "
+              << titleAcq.titlesPurchased(ResourceCategory::Book) << "\n";
+
     return 0;
 }

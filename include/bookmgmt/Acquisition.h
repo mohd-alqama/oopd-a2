@@ -2,7 +2,11 @@
 // AcquisitionManager: turns purchase requests into orders, enforcing the
 // Budget's quotas, updating Catalog holdings and keeping an order history.
 
+#include <cstddef>
 #include <iosfwd>
+#include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -40,6 +44,13 @@ public:
     void setTaxRates(TaxRates rates);
     TaxRates taxRates() const { return taxRates_; }
 
+    // Maximum number of distinct resource IDs purchasable per category.
+    // A missing limit means unlimited titles.
+    void setTitleLimit(ResourceCategory category, std::size_t limit);
+    void removeTitleLimit(ResourceCategory category);
+    std::optional<std::size_t> titleLimit(ResourceCategory category) const;
+    std::size_t titlesPurchased(ResourceCategory category) const;
+
     // Price before tax. Throws NotFoundError.
     Money quote(const std::string& id, int quantity) const;
 
@@ -70,6 +81,8 @@ private:
     Catalog& catalog_;
     Budget& budget_;
     TaxRates taxRates_;
+    std::map<ResourceCategory, std::size_t> titleLimits_;
+    std::map<ResourceCategory, std::set<std::string>> purchasedTitles_;
     std::vector<PurchaseRecord> history_;
     int nextOrderNo_ = 1;
 };

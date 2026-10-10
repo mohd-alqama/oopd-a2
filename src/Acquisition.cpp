@@ -21,6 +21,28 @@ void AcquisitionManager::setTaxRates(TaxRates rates) {
     taxRates_ = rates;
 }
 
+void AcquisitionManager::setTitleLimit(ResourceCategory category,
+                                       std::size_t limit) {
+    titleLimits_[category] = limit;
+}
+
+void AcquisitionManager::removeTitleLimit(ResourceCategory category) {
+    titleLimits_.erase(category);
+}
+
+std::optional<std::size_t> AcquisitionManager::titleLimit(
+    ResourceCategory category) const {
+    const auto it = titleLimits_.find(category);
+    if (it == titleLimits_.end()) return std::nullopt;
+    return it->second;
+}
+
+std::size_t AcquisitionManager::titlesPurchased(
+    ResourceCategory category) const {
+    const auto it = purchasedTitles_.find(category);
+    return it == purchasedTitles_.end() ? 0 : it->second.size();
+}
+
 Money AcquisitionManager::quote(const std::string& id, int quantity) const {
     return catalog_.get(id).costFor(quantity);
 }
@@ -66,8 +88,21 @@ bool AcquisitionManager::canPurchase(const std::string& id, int quantity,
         if (quantity <= 0) {
             why = "quantity must be positive";
         } else {
-            const Money postTaxCost = calculatePostTaxCost(*r, quantity);
-            why = budget_.check(r->category(), quantity, postTaxCost);
+            const auto limit = titleLimit(r->category());
+            const auto titles = purchasedTitles_.find(r->category());
+            const bool alreadyPurchased =
+                titles != purchasedTitles_.end() &&
+                titles->second.count(id) != 0;
+
+            if (limit && !alreadyPurchased &&
+                titlesPurchased(r->category()) >= *limit) {
+                why = std::string(categoryName(r->category())) +
+                      " title limit exceeded: limit " +
+                      std::to_string(*limit);
+            } else {
+                const Money postTaxCost = calculatePostTaxCost(*r, quantity);
+                why = budget_.check(r->category(), quantity, postTaxCost);
+            }
         }
     } else {
         why = "resource not found: " + id;
@@ -100,8 +135,22 @@ const PurchaseRecord& AcquisitionManager::purchase(const std::string& id,
     const Money preTaxCost = r.costFor(quantity);
     const Money postTaxCost = calculatePostTaxCost(r, quantity);
 
+    const auto limit = titleLimit(r.category());
+    const auto titles = purchasedTitles_.find(r.category());
+    const bool alreadyPurchased =
+        titles != purchasedTitles_.end() &&
+        titles->second.count(id) != 0;
+
+    if (limit && !alreadyPurchased &&
+        titlesPurchased(r.category()) >= *limit) {
+        throw QuotaExceededError(
+            std::string(categoryName(r.category())) +
+            " title limit exceeded: limit " + std::to_string(*limit));
+    }
+
     budget_.commit(r.category(), quantity, postTaxCost);
     catalog_.addHoldings(id, quantity);
+    purchasedTitles_[r.category()].insert(id);
 
     return record(&r, id, quantity, preTaxCost, postTaxCost, true, {});
 }
@@ -124,7 +173,7 @@ std::vector<PurchaseRecord> AcquisitionManager::processBatch(
         } else {
             preTaxCost = r->costFor(req.quantity);
             postTaxCost = calculatePostTaxCost(*r, req.quantity);
-            why = budget_.check(r->category(), req.quantity, postTaxCost);
+            (void)canPurchase(req.resourceId, req.quantity, &why);
         }
 
         if (why.empty()) {
