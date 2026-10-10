@@ -52,6 +52,18 @@ static void testResourcesAndCost() {
     CHECK_THROWS(b.costFor(0), std::invalid_argument);
     CHECK(joinAuthors(b.authors()) == "A, B and C");
 
+    // Q4: Hardcover books cost 20% more than their listed unit price.
+    Book hardcover("B-HC", "Hardcover Test", {"Author"}, "isbn-hc",
+                   "Publisher", 2026, Money::of(100),
+                   1, Binding::Hardcover);
+    CHECK(hardcover.costFor(1) == Money::of(120));
+    CHECK(hardcover.costFor(3) == Money::of(360));
+    CHECK(hardcover.unitPrice() == Money::of(100));
+    CHECK_THROWS(hardcover.costFor(0), std::invalid_argument);
+
+    const Resource& hardcoverResource = hardcover;
+    CHECK(hardcoverResource.costFor(2) == Money::of(240));
+
     // Q1: Journal subscription pricing and details.
     Journal j("J1", "Science Journal", "1234-5678", 12, "Science Press",
               2025, Money::of(500));

@@ -71,8 +71,8 @@ int main() {
               << catalog.get("T001").costFor(1) << "\n";
 
 
-    Budget budget(Money::of(22000));
-    budget.setQuota(ResourceCategory::Book, {10, Money::of(8000)});
+    Budget budget(Money::of(25000));
+    budget.setQuota(ResourceCategory::Book, {10, Money::of(9000)});
     budget.setQuota(ResourceCategory::ElectronicResource, {40, Money::of(12000)});
     budget.setQuota(ResourceCategory::Journal, {5, Money::of(5000)});
     budget.setQuota(ResourceCategory::EBook, {10, Money::of(4000)});
@@ -87,8 +87,8 @@ int main() {
 
     acq.processBatch({
         {"B001", 4},   // 1800  ok
-        {"B002", 5},   // 6000  ok  -> book spend 7800
-        {"B001", 1},   // 450   rejected: book spend quota (200 left)
+        {"B002", 5},   // 7200  ok  -> book spend 9000
+        {"B001", 1},   // 450   rejected: book spend quota exhausted
         {"R001", 20},  // 5000  ok
         {"R002", 25},  // 10000 rejected: e-resource unit quota (20 seats left)
         {"R002", 15},  // 6000  ok  -> e-resource spend 11000

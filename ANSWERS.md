@@ -55,3 +55,20 @@ The total subscription cost is the annual subscription price per copy multiplied
 ### Inheritance Justification
 
 `AudioBook` inherits from `ElectronicResource` to reuse digital-access and licensing behavior rather than duplicating it. `Thesis` inherits directly from `Resource` because its academic metadata and usual zero cost do not require electronic-resource behavior.
+
+## Q4 — Hardcover Pricing
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Overrode `Book::costFor(int quantity)` to apply the hardcover price increase.
+- Hardcover books cost 20% more than the listed price; paperback books retain the original pricing.
+- Reused `Resource::costFor()` to preserve the existing positive-quantity validation and base calculation.
+- Used integer minor currency units for the percentage calculation to avoid floating-point arithmetic.
+- Added tests for hardcover pricing with one and multiple copies, unchanged listed unit price, invalid quantities, and polymorphic pricing through a `Resource` reference.
+- Updated the demo budget and purchase comments to reflect the new hardcover costs.
+
+### Written Answer — Hardcover Pricing
+
+Hardcover books cost 120% of their listed price. For a listed unit price of 100.00, the cost of one hardcover copy is 120.00, and three copies cost 360.00. Paperback books continue to use their listed unit price without the surcharge.

@@ -25,6 +25,14 @@ Book::Book(std::string id, std::string title, std::vector<std::string> authors,
     if (edition_ < 1) throw std::invalid_argument("edition must be >= 1");
 }
 
+Money Book::costFor(int quantity) const {
+    const Money listedTotal = Resource::costFor(quantity);
+    if (binding_ != Binding::Hardcover) {
+        return listedTotal;
+    }
+    return Money::fromMinor((listedTotal.minorUnits() * 120) / 100);
+}
+
 void Book::printDetails(std::ostream& os) const {
     os << "  authors: " << joinAuthors(authors_) << "\n"
        << "  isbn: " << isbn_ << "\n"
