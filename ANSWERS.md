@@ -72,3 +72,24 @@ The total subscription cost is the annual subscription price per copy multiplied
 ### Written Answer — Hardcover Pricing
 
 Hardcover books cost 120% of their listed price. For a listed unit price of 100.00, the cost of one hardcover copy is 120.00, and three copies cost 360.00. Paperback books continue to use their listed unit price without the surcharge.
+
+## Q5 — Bulk Discounts
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Applied a 10% bulk discount to print items when 10 or more copies are purchased.
+- Implemented the print discount in `Book::costFor()` and `Journal::costFor()`.
+- Preserved the Q4 hardcover surcharge and combined it with the bulk discount for hardcover books.
+- Updated `ElectronicResource::costFor()` so the first 50 seats are charged at the listed unit price and each additional seat costs half the listed unit price.
+- Kept the electronic resource platform fee unchanged when applying the seat discount.
+- Preserved positive-quantity validation and used integer minor currency units for percentage calculations.
+- Added tests for quantities below and at the 10-copy threshold, hardcover bulk pricing, electronic pricing at 50 and 51 seats, larger seat quantities, and invalid quantities.
+- Extended the demo with examples of the print bulk discount and electronic seat pricing.
+
+### Written Answer — Bulk Discounts
+
+Print items receive a 10% discount when 10 or more copies are purchased. For example, 10 paperback copies priced at 450.00 each cost 4,050.00 after the discount. Hardcover pricing retains the 20% surcharge from Q4, with the bulk discount also applied when the quantity reaches 10 copies.
+
+For electronic resources, the first 50 seats are charged at the listed unit price, and each seat beyond the 50th costs half the listed unit price. The platform fee remains unchanged. For example, an electronic resource priced at 150.00 per seat with a 2,000.00 platform fee costs 9,575.00 for 51 seats.

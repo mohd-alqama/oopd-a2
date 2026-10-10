@@ -23,7 +23,11 @@ Journal::Journal(std::string id, std::string title, std::string issn,
 
 Money Journal::costFor(int copies) const {
     requirePositive(copies);
-    return unitPrice() * copies * subscriptionYears_;
+    const Money listedTotal = unitPrice() * copies * subscriptionYears_;
+    if (copies >= 10) {
+        return Money::fromMinor((listedTotal.minorUnits() * 90) / 100);
+    }
+    return listedTotal;
 }
 
 void Journal::printDetails(std::ostream& os) const {

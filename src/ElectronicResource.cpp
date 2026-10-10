@@ -27,7 +27,12 @@ ElectronicResource::ElectronicResource(std::string id, std::string title,
 
 Money ElectronicResource::costFor(int seats) const {
     requirePositive(seats);
-    return platformFee_ + unitPrice() * seats;
+    const int fullPriceSeats = seats < 50 ? seats : 50;
+    const int halfPriceSeats = seats > 50 ? seats - 50 : 0;
+    const Money seatCost =
+        unitPrice() * fullPriceSeats +
+        Money::fromMinor((unitPrice().minorUnits() * halfPriceSeats) / 2);
+    return platformFee_ + seatCost;
 }
 
 void ElectronicResource::printDetails(std::ostream& os) const {

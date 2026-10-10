@@ -64,6 +64,29 @@ static void testResourcesAndCost() {
     const Resource& hardcoverResource = hardcover;
     CHECK(hardcoverResource.costFor(2) == Money::of(240));
 
+    // Q5: Bulk discounts for print items, preserving Q4 hardcover pricing.
+    Book bulkPaperback("B-BULK", "Bulk Paperback", {"Author"}, "isbn-bulk",
+                       "Publisher", 2026, Money::of(100));
+    CHECK(bulkPaperback.costFor(9) == Money::of(900));
+    CHECK(bulkPaperback.costFor(10) == Money::of(900));
+    CHECK(hardcover.costFor(9) == Money::of(1080));
+    CHECK(hardcover.costFor(10) == Money::of(1080));
+
+    // Q1 and Q5: journal bulk discount applies to subscription total.
+    Journal bulkJournal("J-BULK", "Bulk Journal", "2222-3333", 12,
+                        "Publisher", 2026, Money::of(100), 2);
+    CHECK(bulkJournal.costFor(9) == Money::of(1800));
+    CHECK(bulkJournal.costFor(10) == Money::of(1800));
+
+    // Q5: electronic seats after the 50th cost half price.
+    ElectronicResource bulkElectronic(
+        "R-BULK", "Bulk Electronic", "Publisher", 2026, Money::of(10),
+        "url", LicenseModel::Perpetual, Money::of(100));
+    CHECK(bulkElectronic.costFor(50) == Money::of(600));
+    CHECK(bulkElectronic.costFor(51) == Money::of(605));
+    CHECK(bulkElectronic.costFor(60) == Money::of(650));
+    CHECK_THROWS(bulkElectronic.costFor(0), std::invalid_argument);
+
     // Q1: Journal subscription pricing and details.
     Journal j("J1", "Science Journal", "1234-5678", 12, "Science Press",
               2025, Money::of(500));

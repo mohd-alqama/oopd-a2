@@ -83,7 +83,12 @@ int main() {
 
     std::cout << "\n=== Quotes ===\n";
     std::cout << "5 copies of B002  = " << acq.quote("B002", 5) << "\n";
-    std::cout << "20 seats of R001  = " << acq.quote("R001", 20) << "  (incl. platform fee)\n";
+    std::cout << "10 copies of B001 = " << acq.quote("B001", 10)
+              << "  (10% bulk discount)\n";
+    std::cout << "20 seats of R001  = " << acq.quote("R001", 20)
+              << "  (incl. platform fee)\n";
+    std::cout << "51 seats of R001  = " << acq.quote("R001", 51)
+              << "  (seats after 50 at half price, incl. platform fee)\n";
 
     acq.processBatch({
         {"B001", 4},   // 1800  ok
