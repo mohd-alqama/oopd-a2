@@ -135,3 +135,22 @@ Purchase records and reports show both pre-tax and post-tax costs and totals. Bu
 ### Written Answer — Category Title Limits
 
 A category can be configured with a maximum number of distinct titles that may be purchased. The acquisition manager tracks purchased resource IDs separately for each category. Buying more copies or seats of an existing resource does not increase the distinct-title count, while purchasing a new resource ID consumes another title slot. If the limit has been reached, a new title is rejected without changing budget usage or catalogue holdings. Categories without a configured title limit remain unlimited.
+
+## Q8 — Order Cancellation
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Added `Budget::refund()` to reverse previously committed unit and spending usage, restoring overall budget and category quota allowances.
+- Added `AcquisitionManager::cancel(orderNo)` to cancel an approved purchase by its order number.
+- Validated that the order exists, is approved, has not already been cancelled, and has sufficient catalogue holdings before applying the cancellation.
+- Reduced catalogue holdings by the cancelled quantity and refunded the original post-tax cost.
+- Preserved the original purchase record and appended a separate cancellation record with its own order number and a reference to the original order.
+- Updated reports to mark cancelled purchases and cancellation records as `CANCELLED`, while excluding cancelled purchases from active spending totals.
+- Updated distinct-title tracking so a title slot is released only after all approved purchases of that resource have been cancelled.
+- Added tests for budget and quota refunds, holdings reduction, tax-inclusive refunds, history preservation, invalid and duplicate cancellations, report totals, and title-limit restoration.
+
+### Written Answer — Order Cancellation
+
+An approved purchase can be cancelled using its order number. Cancellation refunds the original post-tax cost to the overall budget and category spending allowance, restores the purchased unit quota, and reduces catalogue holdings by the cancelled quantity. The original purchase remains in the order history, and a separate cancellation record is added with a reference to the original order. Unknown, rejected, and already-cancelled orders are rejected. Cancelled purchases are excluded from active spending totals, and a distinct-title slot is released only when no active purchase of that title remains.

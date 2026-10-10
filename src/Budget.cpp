@@ -104,6 +104,25 @@ void Budget::commit(ResourceCategory c, int units, Money cost) {
     spent_ += cost;
 }
 
+void Budget::refund(ResourceCategory c, int units, Money cost) {
+    if (units <= 0) {
+        throw std::invalid_argument("refund units must be positive");
+    }
+    if (cost.isNegative()) {
+        throw std::invalid_argument("refund cost must not be negative");
+    }
+
+    const Usage current = usageFor(c);
+    if (units > current.units || cost > current.spent || cost > spent_) {
+        throw std::invalid_argument("refund exceeds recorded purchase usage");
+    }
+
+    Usage& usage = usage_[c];
+    usage.units -= units;
+    usage.spent -= cost;
+    spent_ -= cost;
+}
+
 void Budget::print(std::ostream& os) const {
     os << "Budget: total " << total_ << ", spent " << spent_ << ", remaining "
        << remaining() << "\n";

@@ -25,6 +25,8 @@ struct TaxRates {
     int electronicPercent = 0;
 };
 
+enum class RecordType { Purchase, Cancellation };
+
 struct PurchaseRecord {
     int orderNo;
     std::string resourceId;
@@ -35,6 +37,8 @@ struct PurchaseRecord {
     Money postTaxCost;
     bool approved;
     std::string reason;
+    RecordType type = RecordType::Purchase;
+    int originalOrderNo = 0;  // Set on cancellation records.
 };
 
 class AcquisitionManager {
@@ -63,6 +67,9 @@ public:
 
     const PurchaseRecord& purchase(const std::string& id, int quantity);
 
+    // Cancels an approved purchase by order number. The original record is kept.
+    const PurchaseRecord& cancel(int orderNo);
+
     std::vector<PurchaseRecord> processBatch(
         const std::vector<PurchaseRequest>& reqs);
 
@@ -84,6 +91,7 @@ private:
     std::map<ResourceCategory, std::size_t> titleLimits_;
     std::map<ResourceCategory, std::set<std::string>> purchasedTitles_;
     std::vector<PurchaseRecord> history_;
+    std::set<int> cancelledOrderNos_;
     int nextOrderNo_ = 1;
 };
 

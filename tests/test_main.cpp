@@ -279,6 +279,27 @@ static void testBudget() {
     CHECK_THROWS(b.commit(ResourceCategory::ElectronicResource, 0, Money::of(1)),
                  std::invalid_argument);
     CHECK(b.spent() == Money::of(300));  // failed commits changed nothing
+
+    // Q8: Refunding a purchase restores budget and category quota usage.
+    b.refund(ResourceCategory::Book, 2, Money::of(150));
+    CHECK(b.spent() == Money::of(150));
+    CHECK(b.usageFor(ResourceCategory::Book).units == 2);
+    CHECK(b.usageFor(ResourceCategory::Book).spent == Money::of(150));
+    CHECK(*b.unitsRemaining(ResourceCategory::Book) == 3);
+    CHECK(*b.spendRemaining(ResourceCategory::Book) == Money::of(250));
+
+    // Invalid refunds must not mutate budget state.
+    CHECK_THROWS(b.refund(ResourceCategory::Book, 0, Money::of(1)),
+                 std::invalid_argument);
+    CHECK_THROWS(b.refund(ResourceCategory::Book, 1, Money::fromMinor(-1)),
+                 std::invalid_argument);
+    CHECK_THROWS(b.refund(ResourceCategory::Book, 3, Money::of(1)),
+                 std::invalid_argument);
+    CHECK_THROWS(b.refund(ResourceCategory::Book, 1, Money::of(999)),
+                 std::invalid_argument);
+    CHECK(b.spent() == Money::of(150));
+    CHECK(b.usageFor(ResourceCategory::Book).units == 2);
+    CHECK(b.usageFor(ResourceCategory::Book).spent == Money::of(150));
 }
 
 static void testJournalBudget() {
@@ -469,6 +490,73 @@ static void testTitleLimits() {
     CHECK(batchAcq.canPurchase("B2", 1));
 }
 
+static void testCancellation() {
+    // Q8: Cancellation refunds the post-tax cost and restores holdings/quota.
+    Catalog c;
+    c.emplace<Book>("C1", "Cancellation Book", std::vector<std::string>{"Author"},
+                    "ISBN-C1", "Press", 2026, Money::of(100));
+    c.emplace<Book>("C2", "Second Book", std::vector<std::string>{"Author"},
+                    "ISBN-C2", "Press", 2026, Money::of(50));
+
+    Budget b(Money::of(1000));
+    b.setQuota(ResourceCategory::Book, {10, Money::of(900)});
+    AcquisitionManager acq(c, b);
+    acq.setTaxRates({10, 0});
+    acq.setTitleLimit(ResourceCategory::Book, 1);
+
+    const auto& first = acq.purchase("C1", 2);
+    const int originalOrder = first.orderNo;
+    CHECK(first.postTaxCost == Money::of(220));
+    CHECK(b.spent() == Money::of(220));
+    CHECK(b.usageFor(ResourceCategory::Book).units == 2);
+    CHECK(c.holdings("C1") == 2);
+    CHECK(acq.titlesPurchased(ResourceCategory::Book) == 1);
+
+    // Repeated purchases of a title share the same title-limit slot.
+    const auto& second = acq.purchase("C1", 1);
+    const int secondOrder = second.orderNo;
+    CHECK(b.spent() == Money::of(330));
+    CHECK(c.holdings("C1") == 3);
+
+    const auto& cancellation = acq.cancel(originalOrder);
+    CHECK(cancellation.type == RecordType::Cancellation);
+    CHECK(cancellation.originalOrderNo == originalOrder);
+    CHECK(cancellation.orderNo != originalOrder);
+    CHECK(cancellation.resourceId == "C1");
+    CHECK(acq.history().size() == 3);
+    CHECK(acq.history()[0].type == RecordType::Purchase);
+    CHECK(acq.history()[0].orderNo == originalOrder);
+    CHECK(c.holdings("C1") == 1);
+    CHECK(b.spent() == Money::of(110));
+    CHECK(b.usageFor(ResourceCategory::Book).units == 1);
+    CHECK(b.usageFor(ResourceCategory::Book).spent == Money::of(110));
+    CHECK(*b.unitsRemaining(ResourceCategory::Book) == 9);
+    CHECK(*b.spendRemaining(ResourceCategory::Book) == Money::of(790));
+    CHECK(acq.totalSpent() == Money::of(110));
+    CHECK(acq.titlesPurchased(ResourceCategory::Book) == 1);
+
+    // Duplicate cancellation and unknown/rejected orders are invalid.
+    CHECK_THROWS(acq.cancel(originalOrder), std::invalid_argument);
+    CHECK_THROWS(acq.cancel(999), std::invalid_argument);
+    const auto rejected = acq.processBatch({{"C2", 100}});
+    CHECK(rejected.size() == 1 && !rejected[0].approved);
+    CHECK_THROWS(acq.cancel(rejected[0].orderNo), std::invalid_argument);
+
+    // Cancelling the last active purchase frees the title slot.
+    acq.cancel(secondOrder);
+    CHECK(c.holdings("C1") == 0);
+    CHECK(b.spent() == Money::of(0));
+    CHECK(acq.totalSpent() == Money::of(0));
+    CHECK(acq.titlesPurchased(ResourceCategory::Book) == 0);
+    CHECK(acq.canPurchase("C2", 1));
+
+    std::ostringstream report;
+    acq.printReport(report);
+    CHECK(report.str().find("CANCELLED") != std::string::npos);
+    CHECK(report.str().find("original order #") != std::string::npos);
+    CHECK(report.str().find("Total spent: 0.00") != std::string::npos);
+}
+
 int main() {
     testMoney();
     testResourcesAndCost();
@@ -478,6 +566,7 @@ int main() {
     testAcquisition();
     testTaxes();
     testTitleLimits();
+    testCancellation();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return g_failures == 0 ? 0 : 1;
 }

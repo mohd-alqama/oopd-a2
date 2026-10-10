@@ -155,6 +155,75 @@ const PurchaseRecord& AcquisitionManager::purchase(const std::string& id,
     return record(&r, id, quantity, preTaxCost, postTaxCost, true, {});
 }
 
+const PurchaseRecord& AcquisitionManager::cancel(int orderNo) {
+    auto original = history_.end();
+    for (auto it = history_.begin(); it != history_.end(); ++it) {
+        if (it->orderNo == orderNo) {
+            original = it;
+            break;
+        }
+    }
+
+    if (original == history_.end()) {
+        throw std::invalid_argument("unknown order number: " +
+                                    std::to_string(orderNo));
+    }
+    if (original->type != RecordType::Purchase || !original->approved) {
+        throw std::invalid_argument("order is not an approved purchase");
+    }
+    if (cancelledOrderNos_.count(orderNo) != 0) {
+        throw std::invalid_argument("order has already been cancelled");
+    }
+
+    const std::string id = original->resourceId;
+    const ResourceCategory category = original->category;
+    const int quantity = original->quantity;
+    const Money preTaxCost = original->cost;
+    const Money postTaxCost = original->postTaxCost;
+    const std::string title = original->title;
+
+    if (!catalog_.contains(id) || catalog_.holdings(id) < quantity) {
+        throw std::invalid_argument(
+            "catalog holdings are insufficient to cancel this order");
+    }
+
+    // Prepare allocations before mutating the budget or catalog.
+    history_.reserve(history_.size() + 1);
+    PurchaseRecord cancellation{
+        nextOrderNo_, id, title, category, quantity, preTaxCost,
+        postTaxCost, true, "cancellation of order #" + std::to_string(orderNo),
+        RecordType::Cancellation, orderNo};
+
+    auto inserted = cancelledOrderNos_.insert(orderNo);
+    try {
+        budget_.refund(category, quantity, postTaxCost);
+        catalog_.addHoldings(id, -quantity);
+        history_.push_back(std::move(cancellation));
+        ++nextOrderNo_;
+    } catch (...) {
+        cancelledOrderNos_.erase(inserted.first);
+        throw;
+    }
+
+    bool anotherActivePurchase = false;
+    for (const auto& rec : history_) {
+        if (rec.type == RecordType::Purchase && rec.approved &&
+            rec.resourceId == id &&
+            cancelledOrderNos_.count(rec.orderNo) == 0) {
+            anotherActivePurchase = true;
+            break;
+        }
+    }
+    if (!anotherActivePurchase) {
+        auto titles = purchasedTitles_.find(category);
+        if (titles != purchasedTitles_.end()) {
+            titles->second.erase(id);
+        }
+    }
+
+    return history_.back();
+}
+
 std::vector<PurchaseRecord> AcquisitionManager::processBatch(
     const std::vector<PurchaseRequest>& reqs) {
     std::vector<PurchaseRecord> results;
@@ -190,7 +259,8 @@ std::vector<PurchaseRecord> AcquisitionManager::processBatch(
 Money AcquisitionManager::totalSpent() const {
     Money sum;
     for (const auto& rec : history_) {
-        if (rec.approved) {
+        if (rec.type == RecordType::Purchase && rec.approved &&
+            cancelledOrderNos_.count(rec.orderNo) == 0) {
             sum += rec.postTaxCost;
         }
     }
@@ -204,8 +274,16 @@ void AcquisitionManager::printReport(std::ostream& os) const {
     Money totalPostTax;
 
     for (const auto& rec : history_) {
+        const bool cancelled =
+            rec.type == RecordType::Purchase &&
+            cancelledOrderNos_.count(rec.orderNo) != 0;
+        const char* status =
+            rec.type == RecordType::Cancellation ? "CANCELLED"
+            : !rec.approved ? "REJECTED"
+            : cancelled ? "CANCELLED" : "APPROVED";
+
         os << "  #" << std::setw(3) << std::left << rec.orderNo << " "
-           << (rec.approved ? "APPROVED" : "REJECTED") << "  "
+           << status << "  "
            << std::setw(6) << rec.resourceId << " x"
            << std::setw(3) << rec.quantity << " "
            << "pre-tax " << std::setw(12) << std::right
@@ -213,9 +291,12 @@ void AcquisitionManager::printReport(std::ostream& os) const {
            << std::setw(12) << rec.postTaxCost.toString() << std::left
            << "  " << rec.title;
 
-        if (!rec.approved) {
+        if (rec.type == RecordType::Cancellation) {
+            os << "\n        " << rec.reason;
+            os << " (original order #" << rec.originalOrderNo << ")";
+        } else if (!rec.approved) {
             os << "\n        reason: " << rec.reason;
-        } else {
+        } else if (!cancelled) {
             totalPreTax += rec.cost;
             totalPostTax += rec.postTaxCost;
         }

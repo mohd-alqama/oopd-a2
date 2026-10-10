@@ -49,6 +49,10 @@ public:
     // (and changes nothing) if it would not fit.
     void commit(ResourceCategory c, int units, Money cost);
 
+    // Reverses a previously committed purchase, restoring its unit and spend
+    // allowance. Throws std::invalid_argument if the reversal is invalid.
+    void refund(ResourceCategory c, int units, Money cost);
+
     void print(std::ostream& os) const;
 
 private:

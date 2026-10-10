@@ -160,5 +160,31 @@ int main() {
     std::cout << "Distinct Book titles purchased: "
               << titleAcq.titlesPurchased(ResourceCategory::Book) << "\n";
 
+    // Q8: Cancel an approved purchase and show the refund and history.
+    std::cout << "\n=== Q8: Order cancellation ===\n";
+    Catalog cancelCatalog;
+    cancelCatalog.emplace<Book>(
+        "C001", "Cancellation Demo Book", std::vector<std::string>{"Author"},
+        "ISBN-C001", "Press", 2026, Money::of(100));
+
+    Budget cancelBudget(Money::of(500));
+    cancelBudget.setQuota(ResourceCategory::Book, {5, Money::of(400)});
+    AcquisitionManager cancelAcq(cancelCatalog, cancelBudget);
+    cancelAcq.setTaxRates({10, 0});
+
+    const auto& cancelPurchase = cancelAcq.purchase("C001", 2);
+    const int cancelOrderNo = cancelPurchase.orderNo;
+    std::cout << "Before cancellation: holdings "
+              << cancelCatalog.holdings("C001") << ", budget spent "
+              << cancelBudget.spent() << "\n";
+
+    const auto& cancelRecord = cancelAcq.cancel(cancelOrderNo);
+    std::cout << "Cancellation record #" << cancelRecord.orderNo
+              << " references order #" << cancelRecord.originalOrderNo << "\n";
+    std::cout << "After cancellation: holdings "
+              << cancelCatalog.holdings("C001") << ", budget spent "
+              << cancelBudget.spent() << "\n";
+    cancelAcq.printReport(std::cout);
+
     return 0;
 }
