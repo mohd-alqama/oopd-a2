@@ -35,6 +35,19 @@ int main() {
         EBookFormat::PDF, true, LicenseModel::AnnualSubscription,
         Money::of(250));
 
+    // Q3: AudioBook reuses digital access and seat-based pricing.
+    catalog.emplace<AudioBook>(
+        "AB001", "Introduction to Programming Audio",
+        "Alex Narrator", 240, "Digital Press", 2026,
+        Money::of(80), "https://audio.example/programming",
+        LicenseModel::AnnualSubscription, Money::of(150));
+
+    // Q3: Thesis defaults to a zero unit price.
+    catalog.emplace<Thesis>(
+        "T001", "Efficient Algorithms for Data Processing",
+        "Example University", "M.Tech", "Dr. Supervisor",
+        "University Press", 2025);
+
     std::cout << "=== Catalog ===\n";
     for (const Resource* r : catalog.all()) std::cout << r->summary() << "\n";
 
@@ -49,12 +62,22 @@ int main() {
     std::cout << "Cost of 3 EBook seats: "
               << catalog.get("EB001").costFor(3) << "\n";
 
+    std::cout << "\n=== AudioBook details ===\n" << catalog.get("AB001");
+    std::cout << "Cost of 3 AudioBook seats: "
+              << catalog.get("AB001").costFor(3) << "\n";
+
+    std::cout << "\n=== Thesis details ===\n" << catalog.get("T001");
+    std::cout << "Cost of 1 thesis: "
+              << catalog.get("T001").costFor(1) << "\n";
+
 
     Budget budget(Money::of(22000));
     budget.setQuota(ResourceCategory::Book, {10, Money::of(8000)});
     budget.setQuota(ResourceCategory::ElectronicResource, {40, Money::of(12000)});
     budget.setQuota(ResourceCategory::Journal, {5, Money::of(5000)});
     budget.setQuota(ResourceCategory::EBook, {10, Money::of(4000)});
+    budget.setQuota(ResourceCategory::AudioBook, {10, Money::of(3000)});
+    budget.setQuota(ResourceCategory::Thesis, {10, Money::of(1000)});
 
     AcquisitionManager acq(catalog, budget);
 
@@ -73,6 +96,9 @@ int main() {
         {"X999", 1},   // rejected: unknown id
         {"J001", 1},  // one annual journal subscription
         {"EB001", 3}, // EBook seats, including the platform fee
+        {"EB001", 3}, // EBook seats, including the platform fee
+        {"AB001", 2}, // AudioBook seats, including the platform fee
+        {"T001", 1},  // Thesis, free by default
     });
 
     std::cout << "\n=== Acquisition report ===\n";

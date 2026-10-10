@@ -128,6 +128,49 @@ static void testResourcesAndCost() {
     CHECK_THROWS(Book("", "T", {}, "", "", 2000, Money::of(1)), std::invalid_argument);
     CHECK_THROWS(Book("B", "T", {}, "", "", 2000, Money::fromMinor(-1)),
                  std::invalid_argument);
+
+    // Q3: AudioBook inherits digital access and seat-based licensing.
+    AudioBook audio("AB1", "C++ Audio Guide", "Alex Narrator", 240,
+                    "Digital Press", 2026, Money::of(20),
+                    "https://example.com/audio",
+                    LicenseModel::AnnualSubscription, Money::of(50));
+
+    CHECK(audio.category() == ResourceCategory::AudioBook);
+    CHECK(audio.isDigital());
+    CHECK(audio.narrator() == "Alex Narrator");
+    CHECK(audio.durationMinutes() == 240);
+    CHECK(audio.costFor(3) == Money::of(110));
+
+    std::ostringstream audioOutput;
+    audioOutput << audio;
+    const std::string audioText = audioOutput.str();
+    CHECK(audioText.find("narrator: Alex Narrator") != std::string::npos);
+    CHECK(audioText.find("duration (minutes): 240") != std::string::npos);
+    CHECK(audioText.find("access url: https://example.com/audio") !=
+          std::string::npos);
+
+    CHECK_THROWS(
+        AudioBook("AB2", "Invalid Audio", "Narrator", 0, "Press", 2026,
+                  Money::of(20), "https://example.com/audio"),
+        std::invalid_argument);
+
+    // Q3: Thesis inherits directly from Resource and is free by default.
+    Thesis thesis("T1", "Sample Thesis", "Example University", "M.Tech",
+                  "Dr. Supervisor", "University Press", 2025);
+
+    CHECK(thesis.category() == ResourceCategory::Thesis);
+    CHECK(!thesis.isDigital());
+    CHECK(thesis.university() == "Example University");
+    CHECK(thesis.degree() == "M.Tech");
+    CHECK(thesis.supervisor() == "Dr. Supervisor");
+    CHECK(thesis.costFor(2) == Money::of(0));
+
+    std::ostringstream thesisOutput;
+    thesisOutput << thesis;
+    const std::string thesisText = thesisOutput.str();
+    CHECK(thesisText.find("university: Example University") != std::string::npos);
+    CHECK(thesisText.find("degree: M.Tech") != std::string::npos);
+    CHECK(thesisText.find("supervisor: Dr. Supervisor") != std::string::npos);
 }
 
 static void testCatalog() {

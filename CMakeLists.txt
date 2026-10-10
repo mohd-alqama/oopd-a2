@@ -12,6 +12,8 @@ add_library(bookmgmt
     src/Journal.cpp
     src/ElectronicResource.cpp
     src/EBook.cpp
+    src/AudioBook.cpp
+    src/Thesis.cpp
     src/Budget.cpp
     src/Catalog.cpp
     src/Acquisition.cpp
