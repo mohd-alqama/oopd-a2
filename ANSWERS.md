@@ -20,3 +20,19 @@
 ### Q1 — Journal Pricing
 
 The total subscription cost is the annual subscription price per copy multiplied by the number of copies and the subscription length in years.
+
+## Q2 — EBook
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Derived `EBook` from `ElectronicResource`.
+- Added authors, ISBN, file format, and DRM-protection status.
+- Reused `joinAuthors()` for consistent author formatting.
+- Inherited pricing unchanged from `ElectronicResource`.
+- Added a distinct `EBook` category and registered it in budget reporting.
+
+### Written Answer — Code Duplication
+
+`Book` and `EBook` duplicate the authors and ISBN fields, their accessors, and the code that prints those fields. A shared metadata base class or reusable metadata component could centralize this common functionality and reduce duplication.

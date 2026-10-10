@@ -94,6 +94,37 @@ static void testResourcesAndCost() {
     os << r;
     CHECK(os.str().find("platform fee: 100.00") != std::string::npos);
 
+    // Q2: EBook metadata, category, inherited pricing and details.
+    EBook ebook("EB1", "C++ Fundamentals",
+                {"Alice Author", "Bob Writer"},
+                "978-1234567890", "Digital Press", 2026,
+                Money::of(20), "https://example.com/ebook",
+                EBookFormat::EPUB, true,
+                LicenseModel::AnnualSubscription, Money::of(50));
+
+    CHECK(ebook.category() == ResourceCategory::EBook);
+    CHECK(ebook.isDigital());
+    CHECK(ebook.authors().size() == 2);
+    CHECK(ebook.isbn() == "978-1234567890");
+    CHECK(ebook.format() == EBookFormat::EPUB);
+    CHECK(ebook.drmProtected());
+    CHECK(ebook.costFor(5) == Money::of(150));
+
+    std::ostringstream ebookOutput;
+    ebookOutput << ebook;
+    const std::string ebookText = ebookOutput.str();
+
+    CHECK(ebookText.find("access url: https://example.com/ebook") !=
+          std::string::npos);
+    CHECK(ebookText.find("platform fee: 50.00") != std::string::npos);
+    CHECK(ebookText.find("authors: Alice Author and Bob Writer") !=
+          std::string::npos);
+    CHECK(ebookText.find("isbn: 978-1234567890") != std::string::npos);
+    CHECK(ebookText.find("file format: EPUB") != std::string::npos);
+    CHECK(ebookText.find("DRM protected: yes") != std::string::npos);
+
+    CHECK(ebookText.find("access url:") < ebookText.find("authors:"));
+
     CHECK_THROWS(Book("", "T", {}, "", "", 2000, Money::of(1)), std::invalid_argument);
     CHECK_THROWS(Book("B", "T", {}, "", "", 2000, Money::fromMinor(-1)),
                  std::invalid_argument);
@@ -107,8 +138,12 @@ static void testCatalog() {
                     2017, Money::of(1));
     c.emplace<ElectronicResource>("R1", "ACM Digital Library", "ACM", 2026, Money::of(1),
                                   "url");
+    c.emplace<EBook>("EB1", "Digital Book",
+                     std::vector<std::string>{"Author"}, "ebook-isbn",
+                     "Publisher", 2026, Money::of(10), "https://example.com",
+                     EBookFormat::PDF, false);
 
-    CHECK(c.size() == 3);
+    CHECK(c.size() == 4);
     CHECK(c.contains("B1"));
     CHECK(c.find("nope") == nullptr);
     CHECK_THROWS(c.get("nope"), NotFoundError);
@@ -118,7 +153,8 @@ static void testCatalog() {
 
     CHECK(c.searchTitle("clean").size() == 2);
     CHECK(c.byCategory(ResourceCategory::ElectronicResource).size() == 1);
-    CHECK(c.where([](const Resource& r) { return r.isDigital(); }).size() == 1);
+    CHECK(c.byCategory(ResourceCategory::EBook).size() == 1);
+    CHECK(c.where([](const Resource& r) { return r.isDigital(); }).size() == 2);
 
     CHECK(c.holdings("B1") == 0);
     c.addHoldings("B1", 3);
@@ -126,7 +162,7 @@ static void testCatalog() {
     CHECK_THROWS(c.addHoldings("B1", -5), std::invalid_argument);
 
     c.remove("R1");
-    CHECK(c.size() == 2);
+    CHECK(c.size() == 3);
     CHECK_THROWS(c.remove("R1"), NotFoundError);
 }
 
@@ -140,6 +176,18 @@ static void testBudget() {
     CHECK(!b.check(ResourceCategory::Book, 1, Money::of(401)).empty());  // spend
     CHECK(!b.check(ResourceCategory::ElectronicResource, 1, Money::of(1001)).empty());  // overall
     CHECK(b.check(ResourceCategory::ElectronicResource, 1, Money::of(900)).empty());    // no quota
+
+    // Q2: EBook quota is independent of the electronic-resource quota.
+    Budget ebookBudget(Money::of(1000));
+    ebookBudget.setQuota(ResourceCategory::ElectronicResource, {5, Money::of(400)});
+    ebookBudget.setQuota(ResourceCategory::EBook, {2, Money::of(100)});
+
+    CHECK(ebookBudget.check(ResourceCategory::EBook, 1, Money::of(50)).empty());
+    CHECK(!ebookBudget.check(ResourceCategory::EBook, 3, Money::of(10)).empty());
+
+    ebookBudget.commit(ResourceCategory::EBook, 1, Money::of(50));
+    CHECK(ebookBudget.usageFor(ResourceCategory::EBook).units == 1);
+    CHECK(ebookBudget.usageFor(ResourceCategory::ElectronicResource).units == 0);
 
     b.commit(ResourceCategory::Book, 4, Money::of(300));
     CHECK(b.spent() == Money::of(300));
