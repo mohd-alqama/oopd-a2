@@ -52,6 +52,34 @@ static void testResourcesAndCost() {
     CHECK_THROWS(b.costFor(0), std::invalid_argument);
     CHECK(joinAuthors(b.authors()) == "A, B and C");
 
+    // Q1: Journal subscription pricing and details.
+    Journal j("J1", "Science Journal", "1234-5678", 12, "Science Press",
+              2025, Money::of(500));
+
+    CHECK(j.category() == ResourceCategory::Journal);
+    CHECK(j.subscriptionYears() == 1);
+    CHECK(j.issuesPerYear() == 12);
+    CHECK(j.issn() == "1234-5678");
+    CHECK(j.costFor(2) == Money::of(1000));
+
+    Journal multiYear("J2", "Research Journal", "8765-4321", 6,
+                      "Research Press", 2024, Money::of(200), 3);
+    CHECK(multiYear.costFor(2) == Money::of(1200));
+
+    CHECK_THROWS(
+        Journal("J3", "Invalid Journal", "1111-2222", 12, "Press",
+                2025, Money::of(100), 0),
+        std::invalid_argument);
+
+    CHECK_THROWS(j.costFor(0), std::invalid_argument);
+
+    std::ostringstream journalOutput;
+    journalOutput << j;
+    CHECK(journalOutput.str().find("ISSN: 1234-5678") != std::string::npos);
+    CHECK(journalOutput.str().find("issues per year: 12") != std::string::npos);
+    CHECK(journalOutput.str().find("subscription years: 1") != std::string::npos);
+
+
     ElectronicResource e("R1", "DB", "P", 2026, Money::of(10), "url",
                          LicenseModel::AnnualSubscription, Money::of(100));
     CHECK(e.isDigital());
@@ -104,6 +132,7 @@ static void testCatalog() {
 
 static void testBudget() {
     Budget b(Money::of(1000));
+
     b.setQuota(ResourceCategory::Book, {5, Money::of(400)});
 
     CHECK(b.check(ResourceCategory::Book, 2, Money::of(200)).empty());
@@ -124,6 +153,23 @@ static void testBudget() {
     CHECK_THROWS(b.commit(ResourceCategory::ElectronicResource, 0, Money::of(1)),
                  std::invalid_argument);
     CHECK(b.spent() == Money::of(300));  // failed commits changed nothing
+}
+
+static void testJournalBudget() {
+    Budget b(Money::of(2000));
+    b.setQuota(ResourceCategory::Journal, {4, Money::of(800)});
+
+    CHECK(b.check(ResourceCategory::Journal, 2, Money::of(500)).empty());
+    CHECK(!b.check(ResourceCategory::Journal, 5, Money::of(100)).empty());
+    CHECK(!b.check(ResourceCategory::Journal, 1, Money::of(801)).empty());
+
+    b.commit(ResourceCategory::Journal, 2, Money::of(500));
+    CHECK(b.usageFor(ResourceCategory::Journal).units == 2);
+    CHECK(b.usageFor(ResourceCategory::Journal).spent == Money::of(500));
+
+    std::ostringstream os;
+    b.print(os);
+    CHECK(os.str().find("Journal") != std::string::npos);
 }
 
 static void testAcquisition() {
@@ -168,6 +214,7 @@ int main() {
     testResourcesAndCost();
     testCatalog();
     testBudget();
+    testJournalBudget();
     testAcquisition();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return g_failures == 0 ? 0 : 1;

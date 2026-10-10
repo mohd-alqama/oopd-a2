@@ -10,6 +10,11 @@ using namespace bookmgmt;
 int main() {
     Catalog catalog;
 
+
+    catalog.emplace<Journal>("J001", "Journal of Computer Science",
+                             "1234-5678", 12, "Academic Press", 2025,
+                             Money::of(500), 3);
+
     catalog.emplace<Book>("B001", "Clean Code", std::vector<std::string>{"Robert C. Martin"},
                           "978-0132350884", "Prentice Hall", 2008, Money::of(450));
     catalog.emplace<Book>("B002", "The C++ Programming Language",
@@ -27,9 +32,16 @@ int main() {
 
     std::cout << "\n=== Details of R001 ===\n" << catalog.get("R001");
 
-    Budget budget(Money::of(20000));
+
+    std::cout << "\n=== Journal details ===\n" << catalog.get("J001");
+    std::cout << "Cost of 2 copies for 3 years: "
+              << catalog.get("J001").costFor(2) << "\n";
+
+
+    Budget budget(Money::of(22000));
     budget.setQuota(ResourceCategory::Book, {10, Money::of(8000)});
     budget.setQuota(ResourceCategory::ElectronicResource, {40, Money::of(12000)});
+    budget.setQuota(ResourceCategory::Journal, {5, Money::of(5000)});
 
     AcquisitionManager acq(catalog, budget);
 
@@ -46,6 +58,7 @@ int main() {
         {"R002", 15},  // 6000  ok  -> e-resource spend 11000
         {"R002", 5},   // 2000  rejected: e-resource spend quota (1000 left)
         {"X999", 1},   // rejected: unknown id
+        {"J001", 1},  // one annual journal subscription
     });
 
     std::cout << "\n=== Acquisition report ===\n";
