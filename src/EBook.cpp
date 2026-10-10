@@ -38,10 +38,11 @@ void EBook::printDetails(std::ostream& os) const {
 }
 
 /*
- * Book and EBook duplicate the authors and ISBN fields, their accessors,
- * and the code that prints authors and ISBN. A shared BookMetadata base
- * class or reusable metadata component could hold these common fields
- * and behavior to reduce the duplication.
+ * An EBook is also a kind of Book, but it inherits from ElectronicResource
+ * to reuse digital-resource pricing and access details. Book and EBook
+ * duplicate the authors and ISBN fields, their accessors, and their printing.
+ * A shared BookMetadata base class or reusable metadata component could
+ * centralize these common fields and behaviors to reduce duplication.
  */
 
 }  // namespace bookmgmt
