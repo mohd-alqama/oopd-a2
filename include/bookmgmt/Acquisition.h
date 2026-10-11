@@ -18,6 +18,7 @@ namespace bookmgmt {
 struct PurchaseRequest {
     std::string resourceId;
     int quantity;  // copies for print, seats for electronic
+    std::string department = "General";
 };
 
 struct TaxRates {
@@ -39,11 +40,16 @@ struct PurchaseRecord {
     std::string reason;
     RecordType type = RecordType::Purchase;
     int originalOrderNo = 0;  // Set on cancellation records.
+    std::string department = "General";
 };
 
 class AcquisitionManager {
 public:
     AcquisitionManager(Catalog& catalog, Budget& budget);
+
+    // Registers an independent budget for a department.
+    // The name must be non-empty and must not already be registered.
+    void addDepartment(const std::string& name, Budget& budget);
 
     void setTaxRates(TaxRates rates);
     TaxRates taxRates() const { return taxRates_; }
@@ -64,8 +70,13 @@ public:
     // True if the purchase would be approved; if not, `reason` explains why.
     bool canPurchase(const std::string& id, int quantity,
                      std::string* reason = nullptr) const;
+    bool canPurchase(const std::string& id, int quantity,
+                     const std::string& department,
+                     std::string* reason = nullptr) const;
 
     const PurchaseRecord& purchase(const std::string& id, int quantity);
+    const PurchaseRecord& purchase(const std::string& id, int quantity,
+                                   const std::string& department);
 
     // Cancels an approved purchase by order number. The original record is kept.
     const PurchaseRecord& cancel(int orderNo);
@@ -79,6 +90,8 @@ public:
     void printReport(std::ostream& os) const;
 
 private:
+    Budget& budgetFor(const std::string& department);
+    const Budget& budgetFor(const std::string& department) const;
     Money calculatePostTaxCost(const Resource& resource, int quantity) const;
 
     PurchaseRecord& record(const Resource* r, const std::string& id, int qty,
@@ -87,6 +100,7 @@ private:
 
     Catalog& catalog_;
     Budget& budget_;
+    std::map<std::string, Budget*> departmentBudgets_;
     TaxRates taxRates_;
     std::map<ResourceCategory, std::size_t> titleLimits_;
     std::map<ResourceCategory, std::set<std::string>> purchasedTitles_;

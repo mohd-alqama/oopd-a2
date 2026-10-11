@@ -143,6 +143,12 @@ static void testResourcesAndCost() {
     CHECK(ebook.isbn() == "978-1234567890");
     CHECK(ebook.format() == EBookFormat::EPUB);
     CHECK(ebook.drmProtected());
+
+    CHECK_THROWS(
+        EBook("EB-INVALID", "Invalid Format", {"Author"}, "ISBN",
+              "Publisher", 2026, Money::of(10), "url",
+              static_cast<EBookFormat>(999), false),
+        std::invalid_argument);
     CHECK(ebook.costFor(5) == Money::of(150));
 
     std::ostringstream ebookOutput;
@@ -557,6 +563,76 @@ static void testCancellation() {
     CHECK(report.str().find("Total spent: 0.00") != std::string::npos);
 }
 
+static void testDepartmentBudgets() {
+    // Q9: Departments have independent budgets and category quotas.
+    Catalog c;
+    c.emplace<Book>("D1", "Department Book", std::vector<std::string>{"Author"},
+                    "ISBN-D1", "Press", 2026, Money::of(100));
+
+    Budget generalBudget(Money::of(1000));
+    Budget csBudget(Money::of(250));
+    Budget physicsBudget(Money::of(500));
+    csBudget.setQuota(ResourceCategory::Book, {2, Money::of(200)});
+    physicsBudget.setQuota(ResourceCategory::Book, {4, Money::of(400)});
+
+    AcquisitionManager acq(c, generalBudget);
+    acq.addDepartment("Computer Science", csBudget);
+    acq.addDepartment("Physics", physicsBudget);
+
+    CHECK(acq.canPurchase("D1", 2, "Computer Science"));
+    CHECK(acq.canPurchase("D1", 3, "Physics"));
+    CHECK(!acq.canPurchase("D1", 3, "Computer Science"));
+    CHECK(!acq.canPurchase("D1", 1, "Chemistry"));
+
+    const auto& csOrder = acq.purchase("D1", 2, "Computer Science");
+    const int csOrderNo = csOrder.orderNo;
+    CHECK(csOrder.department == "Computer Science");
+    CHECK(csBudget.spent() == Money::of(200));
+    CHECK(physicsBudget.spent() == Money::of(0));
+    CHECK(generalBudget.spent() == Money::of(0));
+    CHECK(csBudget.usageFor(ResourceCategory::Book).units == 2);
+
+    const auto batch = acq.processBatch({
+        {"D1", 1, "Physics"},
+        {"D1", 1, "Chemistry"}
+    });
+    CHECK(batch.size() == 2);
+    CHECK(batch[0].approved);
+    CHECK(batch[0].department == "Physics");
+    CHECK(!batch[1].approved);
+    CHECK(batch[1].department == "Chemistry");
+    CHECK(physicsBudget.spent() == Money::of(100));
+    CHECK(generalBudget.spent() == Money::of(0));
+
+    const auto& cancellation = acq.cancel(csOrderNo);
+    CHECK(cancellation.type == RecordType::Cancellation);
+    CHECK(cancellation.department == "Computer Science");
+    CHECK(csBudget.spent() == Money::of(0));
+    CHECK(physicsBudget.spent() == Money::of(100));
+    CHECK(generalBudget.spent() == Money::of(0));
+    CHECK(c.holdings("D1") == 1);
+
+    std::ostringstream report;
+    acq.printReport(report);
+    CHECK(report.str().find("Computer Science") != std::string::npos);
+    CHECK(report.str().find("Physics") != std::string::npos);
+
+    CHECK_THROWS(acq.addDepartment("", generalBudget), std::invalid_argument);
+    CHECK_THROWS(acq.addDepartment("Physics", generalBudget),
+                 std::invalid_argument);
+
+    // Legacy purchase calls continue to use the General budget.
+    Catalog legacyCatalog;
+    legacyCatalog.emplace<Book>(
+        "LEGACY", "Legacy Department Book", std::vector<std::string>{"Author"},
+        "ISBN-LEGACY", "Press", 2026, Money::of(50));
+    Budget legacyBudget(Money::of(200));
+    AcquisitionManager legacyAcq(legacyCatalog, legacyBudget);
+    const auto& legacyOrder = legacyAcq.purchase("LEGACY", 1);
+    CHECK(legacyOrder.department == "General");
+    CHECK(legacyBudget.spent() == Money::of(50));
+}
+
 int main() {
     testMoney();
     testResourcesAndCost();
@@ -567,6 +643,7 @@ int main() {
     testTaxes();
     testTitleLimits();
     testCancellation();
+    testDepartmentBudgets();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return g_failures == 0 ? 0 : 1;
 }

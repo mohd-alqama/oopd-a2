@@ -186,5 +186,41 @@ int main() {
               << cancelBudget.spent() << "\n";
     cancelAcq.printReport(std::cout);
 
+    // Q9: Each department uses its own budget and category quotas.
+    std::cout << "\n=== Q9: Department budgets ===\n";
+    Catalog departmentCatalog;
+    departmentCatalog.emplace<Book>(
+        "D001", "Department Budget Demo", std::vector<std::string>{"Author"},
+        "ISBN-D001", "Press", 2026, Money::of(100));
+
+    Budget generalBudget(Money::of(1000));
+    Budget csBudget(Money::of(250));
+    Budget physicsBudget(Money::of(500));
+    csBudget.setQuota(ResourceCategory::Book, {2, Money::of(200)});
+    physicsBudget.setQuota(ResourceCategory::Book, {4, Money::of(400)});
+
+    AcquisitionManager departmentAcq(departmentCatalog, generalBudget);
+    departmentAcq.addDepartment("Computer Science", csBudget);
+    departmentAcq.addDepartment("Physics", physicsBudget);
+
+    const auto& csPurchase =
+        departmentAcq.purchase("D001", 2, "Computer Science");
+    const int csOrderNo = csPurchase.orderNo;
+    std::cout << "Computer Science spent after purchase: "
+              << csBudget.spent() << "\n";
+
+    departmentAcq.processBatch({
+        {"D001", 1, "Physics"},
+        {"D001", 1, "Chemistry"}
+    });
+    std::cout << "Physics spent after batch: " << physicsBudget.spent()
+              << "\n";
+    std::cout << "General budget spent: " << generalBudget.spent() << "\n";
+
+    departmentAcq.cancel(csOrderNo);
+    std::cout << "Computer Science spent after cancellation: "
+              << csBudget.spent() << "\n";
+    departmentAcq.printReport(std::cout);
+
     return 0;
 }

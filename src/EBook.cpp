@@ -27,7 +27,16 @@ EBook::EBook(std::string id, std::string title,
       authors_(std::move(authors)),
       isbn_(std::move(isbn)),
       format_(format),
-      drmProtected_(drmProtected) {}
+      drmProtected_(drmProtected) {
+    switch (format_) {
+        case EBookFormat::PDF:
+        case EBookFormat::EPUB:
+        case EBookFormat::HTML:
+            break;
+        default:
+            throw std::invalid_argument("invalid eBook format");
+    }
+}
 
 void EBook::printDetails(std::ostream& os) const {
     ElectronicResource::printDetails(os);

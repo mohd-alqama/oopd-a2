@@ -11,7 +11,37 @@
 namespace bookmgmt {
 
 AcquisitionManager::AcquisitionManager(Catalog& catalog, Budget& budget)
-    : catalog_(catalog), budget_(budget) {}
+    : catalog_(catalog), budget_(budget) {
+    departmentBudgets_.emplace("General", &budget_);
+}
+
+void AcquisitionManager::addDepartment(const std::string& name,
+                                       Budget& budget) {
+    if (name.empty()) {
+        throw std::invalid_argument("department name must not be empty");
+    }
+    if (departmentBudgets_.count(name) != 0) {
+        throw std::invalid_argument("department already registered: " + name);
+    }
+    departmentBudgets_.emplace(name, &budget);
+}
+
+Budget& AcquisitionManager::budgetFor(const std::string& department) {
+    const auto it = departmentBudgets_.find(department);
+    if (it == departmentBudgets_.end()) {
+        throw std::invalid_argument("unknown department: " + department);
+    }
+    return *it->second;
+}
+
+const Budget& AcquisitionManager::budgetFor(
+    const std::string& department) const {
+    const auto it = departmentBudgets_.find(department);
+    if (it == departmentBudgets_.end()) {
+        throw std::invalid_argument("unknown department: " + department);
+    }
+    return *it->second;
+}
 
 void AcquisitionManager::setTaxRates(TaxRates rates) {
     if (rates.printPercent < 0 || rates.printPercent > 100 ||
@@ -82,9 +112,22 @@ Money AcquisitionManager::quotePostTax(const std::string& id,
 
 bool AcquisitionManager::canPurchase(const std::string& id, int quantity,
                                      std::string* reason) const {
+    return canPurchase(id, quantity, "General", reason);
+}
+
+bool AcquisitionManager::canPurchase(const std::string& id, int quantity,
+                                     const std::string& department,
+                                     std::string* reason) const {
     std::string why;
 
-    if (const Resource* r = catalog_.find(id)) {
+    try {
+        (void)budgetFor(department);
+    } catch (const std::invalid_argument& e) {
+        why = e.what();
+    }
+
+    if (why.empty()) {
+      if (const Resource* r = catalog_.find(id)) {
         if (quantity <= 0) {
             why = "quantity must be positive";
         } else {
@@ -101,11 +144,13 @@ bool AcquisitionManager::canPurchase(const std::string& id, int quantity,
                       std::to_string(*limit);
             } else {
                 const Money postTaxCost = calculatePostTaxCost(*r, quantity);
-                why = budget_.check(r->category(), quantity, postTaxCost);
+                why = budgetFor(department).check(r->category(), quantity,
+                                                   postTaxCost);
             }
         }
-    } else {
-        why = "resource not found: " + id;
+      } else {
+          why = "resource not found: " + id;
+      }
     }
 
     if (reason) {
@@ -126,6 +171,12 @@ PurchaseRecord& AcquisitionManager::record(
 
 const PurchaseRecord& AcquisitionManager::purchase(const std::string& id,
                                                     int quantity) {
+    return purchase(id, quantity, "General");
+}
+
+const PurchaseRecord& AcquisitionManager::purchase(
+    const std::string& id, int quantity, const std::string& department) {
+    Budget& departmentBudget = budgetFor(department);
     const Resource& r = catalog_.get(id);
 
     if (quantity <= 0) {
@@ -148,11 +199,14 @@ const PurchaseRecord& AcquisitionManager::purchase(const std::string& id,
             " title limit exceeded: limit " + std::to_string(*limit));
     }
 
-    budget_.commit(r.category(), quantity, postTaxCost);
+    departmentBudget.commit(r.category(), quantity, postTaxCost);
     catalog_.addHoldings(id, quantity);
     purchasedTitles_[r.category()].insert(id);
 
-    return record(&r, id, quantity, preTaxCost, postTaxCost, true, {});
+    PurchaseRecord& result =
+        record(&r, id, quantity, preTaxCost, postTaxCost, true, {});
+    result.department = department;
+    return result;
 }
 
 const PurchaseRecord& AcquisitionManager::cancel(int orderNo) {
@@ -181,22 +235,24 @@ const PurchaseRecord& AcquisitionManager::cancel(int orderNo) {
     const Money preTaxCost = original->cost;
     const Money postTaxCost = original->postTaxCost;
     const std::string title = original->title;
+    const std::string department = original->department;
+    Budget& departmentBudget = budgetFor(department);
 
     if (!catalog_.contains(id) || catalog_.holdings(id) < quantity) {
         throw std::invalid_argument(
             "catalog holdings are insufficient to cancel this order");
     }
 
-    // Prepare allocations before mutating the budget or catalog.
     history_.reserve(history_.size() + 1);
     PurchaseRecord cancellation{
         nextOrderNo_, id, title, category, quantity, preTaxCost,
         postTaxCost, true, "cancellation of order #" + std::to_string(orderNo),
         RecordType::Cancellation, orderNo};
+    cancellation.department = department;
 
     auto inserted = cancelledOrderNos_.insert(orderNo);
     try {
-        budget_.refund(category, quantity, postTaxCost);
+        departmentBudget.refund(category, quantity, postTaxCost);
         catalog_.addHoldings(id, -quantity);
         history_.push_back(std::move(cancellation));
         ++nextOrderNo_;
@@ -242,14 +298,19 @@ std::vector<PurchaseRecord> AcquisitionManager::processBatch(
         } else {
             preTaxCost = r->costFor(req.quantity);
             postTaxCost = calculatePostTaxCost(*r, req.quantity);
-            (void)canPurchase(req.resourceId, req.quantity, &why);
+            (void)canPurchase(req.resourceId, req.quantity, req.department,
+                              &why);
         }
 
         if (why.empty()) {
-            results.push_back(purchase(req.resourceId, req.quantity));
+            results.push_back(
+                purchase(req.resourceId, req.quantity, req.department));
         } else {
-            results.push_back(record(r, req.resourceId, req.quantity,
-                                     preTaxCost, postTaxCost, false, why));
+            PurchaseRecord& rejected =
+                record(r, req.resourceId, req.quantity, preTaxCost,
+                       postTaxCost, false, why);
+            rejected.department = req.department;
+            results.push_back(rejected);
         }
     }
 
@@ -289,7 +350,8 @@ void AcquisitionManager::printReport(std::ostream& os) const {
            << "pre-tax " << std::setw(12) << std::right
            << rec.cost.toString() << " post-tax "
            << std::setw(12) << rec.postTaxCost.toString() << std::left
-           << "  " << rec.title;
+           << "  " << rec.title
+           << "  [Department: " << rec.department << "]";
 
         if (rec.type == RecordType::Cancellation) {
             os << "\n        " << rec.reason;

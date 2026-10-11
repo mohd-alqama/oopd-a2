@@ -154,3 +154,25 @@ A category can be configured with a maximum number of distinct titles that may b
 ### Written Answer — Order Cancellation
 
 An approved purchase can be cancelled using its order number. Cancellation refunds the original post-tax cost to the overall budget and category spending allowance, restores the purchased unit quota, and reduces catalogue holdings by the cancelled quantity. The original purchase remains in the order history, and a separate cancellation record is added with a reference to the original order. Unknown, rejected, and already-cancelled orders are rejected. Cancelled purchases are excluded from active spending totals, and a distinct-title slot is released only when no active purchase of that title remains.
+
+## Q9 — Department Budgets
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Registered named departments with independent `Budget` objects using `AcquisitionManager::addDepartment()`.
+- Retained the original constructor and purchase methods; requests without a department continue to use the `General` budget.
+- Added department-aware purchase validation and purchase overloads.
+- Added a department field to purchase requests and order records, including rejected requests and cancellation records.
+- Routed batch requests to the budget belonging to the department named in each request.
+- Refunded cancellations to the same department budget that funded the original purchase.
+- Included department names in the acquisition report.
+- Rejected empty or duplicate department registrations and unknown department names.
+- Added tests for independent budget usage, category quotas, batch routing, unknown departments, cancellation refunds, and report labels.
+
+### Written Answer — Department Budgets
+
+Each department is registered with its own `Budget` object, which maintains its own overall spending allowance and category quotas. A purchase request identifies the department to charge, and the acquisition manager checks and updates that department's budget. Batch requests are routed individually according to their department names. If an approved order is cancelled, its post-tax cost and unit quota are refunded to the original department, and the catalogue holdings are reduced accordingly. The order history and report retain the department name for purchases, rejected requests, and cancellation records. Requests using the legacy API are charged to the default `General` department.
+
+Department budget objects are supplied by the caller and must remain alive while the acquisition manager uses them.
