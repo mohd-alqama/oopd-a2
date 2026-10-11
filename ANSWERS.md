@@ -280,3 +280,19 @@ Print resources can be borrowed while copies are available. The catalogue tracks
 ### Written Answer — Currency-aware Money
 
 Each `Money` amount carries a currency code. Addition, subtraction, and comparisons are permitted only when both amounts use the same currency; otherwise, the operation throws `std::invalid_argument`. Multiplication preserves the original currency. The default currency is `INR` to maintain compatibility with existing calls, and currency codes are preserved throughout pricing, tax, and budget rollover calculations.
+
+## Q16 — Standard Assertions
+
+**Status:** Completed and verified.
+
+### Design Decisions
+
+- Replaced the custom `CHECK` macro with standard C++ `assert`.
+- Replaced `CHECK_THROWS` with a typed `assertThrows` helper that verifies the expected exception type.
+- Removed the custom check counters and failure-summary logic.
+- Updated the demo with a note documenting the use of standard assertions.
+- Built the project and ran the test executable and CTest successfully.
+
+### Written Answer — Standard Assertions
+
+The custom test macros were replaced with the standard `assert` facility from `<cassert>`. Tests that expect exceptions use a helper that catches the specified exception type and asserts that it was thrown. This removes the custom assertion macros while retaining checks for expected results and exception behavior.
