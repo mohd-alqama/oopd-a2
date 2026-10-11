@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "bookmgmt/Budget.h"
@@ -19,6 +20,11 @@ struct PurchaseRequest {
     std::string resourceId;
     int quantity;  // copies for print, seats for electronic
     std::string department = "General";
+};
+
+struct VendorOffer {
+    std::string vendor;
+    Money unitPrice;
 };
 
 struct TaxRates {
@@ -41,6 +47,7 @@ struct PurchaseRecord {
     RecordType type = RecordType::Purchase;
     int originalOrderNo = 0;  // Set on cancellation records.
     std::string department = "General";
+    std::string vendor;
 };
 
 class AcquisitionManager {
@@ -52,6 +59,11 @@ public:
     void addDepartment(const std::string& name, Budget& budget);
 
     void setTaxRates(TaxRates rates);
+
+    // Add or replace a vendor's offer for a resource.
+    void addVendorOffer(const std::string& resourceId,
+                        const std::string& vendor, Money unitPrice);
+    std::vector<VendorOffer> vendorOffers(const std::string& resourceId) const;
     TaxRates taxRates() const { return taxRates_; }
 
     // Maximum number of distinct resource IDs purchasable per category.
@@ -97,6 +109,8 @@ private:
     Budget& budgetFor(const std::string& department);
     const Budget& budgetFor(const std::string& department) const;
     Money calculatePostTaxCost(const Resource& resource, int quantity) const;
+    std::pair<Money, std::string> bestOffer(const Resource& resource,
+                                            int quantity) const;
 
     PurchaseRecord& record(const Resource* r, const std::string& id, int qty,
                            Money cost, Money postTaxCost, bool approved,
@@ -105,6 +119,7 @@ private:
     Catalog& catalog_;
     Budget& budget_;
     std::map<std::string, Budget*> departmentBudgets_;
+    std::map<std::string, std::vector<VendorOffer>> vendorOffers_;
     TaxRates taxRates_;
     std::map<ResourceCategory, std::size_t> titleLimits_;
     std::map<ResourceCategory, std::set<std::string>> purchasedTitles_;

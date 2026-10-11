@@ -208,3 +208,23 @@ In all-or-nothing mode, the service simulates requests against copies of the reg
 ### Written Answer — All-or-Nothing Processing
 
 All-or-nothing batch processing ensures that a batch does not partially succeed because of a rejected request. The service first checks the requests against simulated budget and title-limit state. If any request cannot be approved, no purchase from the batch is applied. If every request is valid, all purchases are processed in order. The original `processBatch(reqs)` interface continues to use best-effort processing for compatibility.
+
+
+## Q12 — Vendors
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Added vendor offers per resource, with a vendor name and unit price.
+- Registering the same vendor again updates that vendor's offer for the resource.
+- Selects the offer with the lowest calculated total for the requested quantity; ties retain the first registered offer.
+- Preserves resource-specific pricing rules, including hardcover premiums, bulk discounts, journal subscription years, electronic platform fees, and tiered seat prices.
+- Uses the selected offer for quotes, tax-inclusive quotes, budget validation, direct purchases, and batch simulation.
+- Records the selected vendor in purchase and cancellation records and includes it in acquisition reports.
+- Rejects unknown resource IDs, empty vendor names, and negative vendor prices.
+- Added regression tests and a demo for vendor selection and compatibility with existing pricing and purchasing behavior.
+
+### Written Answer — Vendor Selection
+
+A resource can have offers from multiple vendors, each with its own unit price. For each requested quantity, the acquisition manager calculates the total cost under each offer using the resource's pricing rules and selects the lowest-cost vendor. The selected cost is used for tax calculations, budget and quota checks, and purchasing. The order history identifies the vendor used, including on cancellation records. If no vendor offers are registered for a resource, its existing resource price is used.

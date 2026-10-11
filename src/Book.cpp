@@ -26,7 +26,14 @@ Book::Book(std::string id, std::string title, std::vector<std::string> authors,
 }
 
 Money Book::costFor(int quantity) const {
-    const Money listedTotal = Resource::costFor(quantity);
+    return costForUnitPrice(quantity, unitPrice());
+}
+
+Money Book::costForUnitPrice(int quantity, Money price) const {
+    requirePositive(quantity);
+    if (price.isNegative())
+        throw std::invalid_argument("price must not be negative");
+    const Money listedTotal = price * quantity;
     const std::int64_t bindingPercent =
         binding_ == Binding::Hardcover ? 120 : 100;
     const std::int64_t bulkPercent = quantity >= 10 ? 90 : 100;

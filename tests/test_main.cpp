@@ -755,6 +755,103 @@ static void testDepartmentBudgets() {
     CHECK(legacyBudget.spent() == Money::of(50));
 }
 
+
+static void testVendorsQ12() {
+    Catalog catalog;
+    catalog.emplace<Book>("V1", "Vendor Book", std::vector<std::string>{"Author"},
+                          "ISBN-V1", "Press", 2026, Money::of(100));
+    catalog.emplace<Book>("V2", "Vendor Hardcover", std::vector<std::string>{"Author"},
+                          "ISBN-V2", "Press", 2026, Money::of(100), 1,
+                          Binding::Hardcover);
+
+    Budget budget(Money::of(2000));
+    AcquisitionManager acq(catalog, budget);
+    acq.setTaxRates({10, 0});
+    acq.addVendorOffer("V1", "Vendor A", Money::of(90));
+    acq.addVendorOffer("V1", "Vendor B", Money::of(75));
+
+    CHECK(acq.vendorOffers("V1").size() == 2);
+    CHECK(acq.quote("V1", 2) == Money::of(150));
+    CHECK(acq.quotePostTax("V1", 2) == Money::of(165));
+    CHECK(acq.canPurchase("V1", 2));
+
+    const auto& order = acq.purchase("V1", 2);
+    CHECK(order.approved);
+    CHECK(order.cost == Money::of(150));
+    CHECK(order.postTaxCost == Money::of(165));
+    CHECK(order.vendor == "Vendor B");
+    CHECK(budget.spent() == Money::of(165));
+
+    std::ostringstream report;
+    acq.printReport(report);
+    CHECK(report.str().find("[Vendor: Vendor B]") != std::string::npos);
+
+    const auto& cancellation = acq.cancel(order.orderNo);
+    CHECK(cancellation.vendor == "Vendor B");
+    CHECK(budget.spent() == Money::of(0));
+
+    // A vendor offer preserves hardcover and bulk pricing.
+    acq.addVendorOffer("V2", "Paperback Price Vendor", Money::of(50));
+    CHECK(acq.quote("V2", 1) == Money::of(60));
+    CHECK(acq.quote("V2", 10) == Money::of(540));
+
+    // Re-registering a vendor updates its offer instead of duplicating it.
+    acq.addVendorOffer("V1", "Vendor B", Money::of(80));
+    CHECK(acq.vendorOffers("V1").size() == 2);
+    CHECK(acq.quote("V1", 1) == Money::of(80));
+
+    CHECK_THROWS(acq.addVendorOffer("V1", "", Money::of(1)),
+                 std::invalid_argument);
+    CHECK_THROWS(acq.addVendorOffer("V1", "Invalid", Money::fromMinor(-1)),
+                 std::invalid_argument);
+    CHECK_THROWS(acq.addVendorOffer("MISSING", "Vendor", Money::of(1)),
+                 NotFoundError);
+
+    // The selected vendor also applies to batch simulation and purchase records.
+    Catalog batchCatalog;
+    batchCatalog.emplace<Book>("VB1", "Batch Vendor Book",
+                               std::vector<std::string>{"Author"},
+                               "ISBN-VB1", "Press", 2026, Money::of(100));
+    Budget batchBudget(Money::of(100));
+    AcquisitionManager batchAcq(batchCatalog, batchBudget);
+    batchAcq.addVendorOffer("VB1", "Low Cost", Money::of(40));
+    const auto batch = batchAcq.processBatch({{"VB1", 2}}, true);
+    CHECK(batch.size() == 1 && batch[0].approved);
+    CHECK(batch[0].vendor == "Low Cost");
+    CHECK(batchBudget.spent() == Money::of(80));
+    CHECK(batchCatalog.holdings("VB1") == 2);
+
+    // Rejected sequential requests retain the evaluated vendor and quote.
+    const auto rejectedBatch = batchAcq.processBatch({{"VB1", 1}});
+    CHECK(rejectedBatch.size() == 1 && !rejectedBatch[0].approved);
+    CHECK(rejectedBatch[0].cost == Money::of(40));
+    CHECK(rejectedBatch[0].vendor == "Low Cost");
+    CHECK(batchBudget.spent() == Money::of(80));
+    CHECK(batchCatalog.holdings("VB1") == 2);
+
+    // Public alternative-price calculations reject negative prices.
+    CHECK_THROWS(catalog.get("V2").costForUnitPrice(
+                     1, Money::fromMinor(-1)),
+                 std::invalid_argument);
+
+    Journal negativePriceJournal(
+        "NEG-J", "Negative Price Test", "ISSN-NEG", 12, "Press", 2026,
+        Money::of(10));
+    CHECK_THROWS(negativePriceJournal.costForUnitPrice(
+                     1, Money::fromMinor(-1)),
+                 std::invalid_argument);
+
+    // Existing resources without offers retain their original pricing.
+    Catalog legacyCatalog;
+    legacyCatalog.emplace<Book>("LEGACY-V", "Legacy Vendor Book",
+                                std::vector<std::string>{"Author"},
+                                "ISBN-LV", "Press", 2026, Money::of(25));
+    Budget legacyBudget(Money::of(100));
+    AcquisitionManager legacyAcq(legacyCatalog, legacyBudget);
+    CHECK(legacyAcq.quote("LEGACY-V", 2) == Money::of(50));
+    CHECK(legacyAcq.purchase("LEGACY-V", 2).vendor.empty());
+}
+
 int main() {
     testMoney();
     testResourcesAndCost();
@@ -768,6 +865,7 @@ int main() {
     testAllOrNothingBatch();
     testCancellation();
     testDepartmentBudgets();
+    testVendorsQ12();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return g_failures == 0 ? 0 : 1;
 }

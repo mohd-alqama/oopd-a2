@@ -273,5 +273,23 @@ int main() {
                      batchCatalog.holdings("BATCH-002") << '\n';
     }
 
+
+    // Q12: vendor offers and automatic selection of the cheapest supplier.
+    Catalog vendorCatalog;
+    vendorCatalog.emplace<Book>(
+        "VENDOR-DEMO", "Vendor Selection Example",
+        std::vector<std::string>{"Example Author"}, "ISBN-VENDOR",
+        "Example Press", 2026, Money::of(100));
+    Budget vendorBudget(Money::of(500));
+    AcquisitionManager vendorAcq(vendorCatalog, vendorBudget);
+    vendorAcq.addVendorOffer("VENDOR-DEMO", "Supplier One", Money::of(95));
+    vendorAcq.addVendorOffer("VENDOR-DEMO", "Supplier Two", Money::of(80));
+    std::cout << "\n=== Q12: vendor offers ===\n";
+    std::cout << "Cheapest quote for two copies: "
+              << vendorAcq.quote("VENDOR-DEMO", 2) << "\n";
+    const auto& vendorOrder = vendorAcq.purchase("VENDOR-DEMO", 2);
+    std::cout << "Selected vendor: " << vendorOrder.vendor << "\n";
+    vendorAcq.printReport(std::cout);
+
     return 0;
 }

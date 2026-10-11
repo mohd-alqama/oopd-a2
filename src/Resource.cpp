@@ -40,8 +40,14 @@ void Resource::requirePositive(int quantity) {
 }
 
 Money Resource::costFor(int quantity) const {
+    return costForUnitPrice(quantity, unitPrice_);
+}
+
+Money Resource::costForUnitPrice(int quantity, Money unitPrice) const {
     requirePositive(quantity);
-    return unitPrice_ * quantity;
+    if (unitPrice.isNegative())
+        throw std::invalid_argument("price must not be negative");
+    return unitPrice * quantity;
 }
 
 void Resource::print(std::ostream& os) const {

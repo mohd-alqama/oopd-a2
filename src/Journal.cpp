@@ -22,8 +22,14 @@ Journal::Journal(std::string id, std::string title, std::string issn,
 }
 
 Money Journal::costFor(int copies) const {
+    return costForUnitPrice(copies, unitPrice());
+}
+
+Money Journal::costForUnitPrice(int copies, Money price) const {
     requirePositive(copies);
-    const Money listedTotal = unitPrice() * copies * subscriptionYears_;
+    if (price.isNegative())
+        throw std::invalid_argument("price must not be negative");
+    const Money listedTotal = price * copies * subscriptionYears_;
     if (copies >= 10) {
         return Money::fromMinor((listedTotal.minorUnits() * 90) / 100);
     }
