@@ -276,3 +276,7 @@ Print resources can be borrowed while copies are available. The catalogue tracks
 - Preserved the existing numeric `toString()` representation.
 - Updated pricing, tax, and rollover calculations to preserve currency codes.
 - Added regression tests and a demo for same-currency and mixed-currency operations.
+
+### Written Answer — Currency-aware Money
+
+Each `Money` amount carries a currency code. Addition, subtraction, and comparisons are permitted only when both amounts use the same currency; otherwise, the operation throws `std::invalid_argument`. Multiplication preserves the original currency. The default currency is `INR` to maintain compatibility with existing calls, and currency codes are preserved throughout pricing, tax, and budget rollover calculations.
