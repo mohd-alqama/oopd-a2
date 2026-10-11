@@ -31,7 +31,8 @@ Money Journal::costForUnitPrice(int copies, Money price) const {
         throw std::invalid_argument("price must not be negative");
     const Money listedTotal = price * copies * subscriptionYears_;
     if (copies >= 10) {
-        return Money::fromMinor((listedTotal.minorUnits() * 90) / 100);
+        return Money::fromMinor((listedTotal.minorUnits() * 90) / 100,
+                                listedTotal.currencyCode());
     }
     return listedTotal;
 }

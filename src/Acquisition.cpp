@@ -145,7 +145,7 @@ Money AcquisitionManager::calculatePostTaxCost(
         throw std::overflow_error("post-tax cost is too large");
     }
 
-    return Money::fromMinor(base + tax);
+    return Money::fromMinor(base + tax, preTax.currencyCode());
 }
 
 Money AcquisitionManager::quotePostTax(const std::string& id,

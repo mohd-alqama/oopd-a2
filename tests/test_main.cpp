@@ -42,6 +42,26 @@ static void testMoney() {
     CHECK(Money::of(3) * 4 == Money::of(12));
     CHECK(Money::of(1) < Money::of(2));
     CHECK_THROWS(Money::of(1, 100), std::invalid_argument);
+
+    // Q15: currency-aware money operations.
+    const Money usd = Money::of(10, 50, "USD");
+    const Money usdOther = Money::of(2, 25, "USD");
+    const Money eur = Money::of(10, 50, "EUR");
+    CHECK(Money::of(1).currencyCode() == "INR");
+    CHECK(usd.currencyCode() == "USD");
+    CHECK(Money::fromMinor(1050, "USD").currencyCode() == "USD");
+    CHECK((usd + usdOther) == Money::of(12, 75, "USD"));
+    CHECK((usd - usdOther) == Money::of(8, 25, "USD"));
+    CHECK((usd * 2).currencyCode() == "USD");
+    CHECK_THROWS(usd + eur, std::invalid_argument);
+    CHECK_THROWS(usd - eur, std::invalid_argument);
+    CHECK_THROWS(usd == eur, std::invalid_argument);
+    CHECK_THROWS(usd != eur, std::invalid_argument);
+    CHECK_THROWS(usd < eur, std::invalid_argument);
+    CHECK_THROWS(usd <= eur, std::invalid_argument);
+    CHECK_THROWS(usd > eur, std::invalid_argument);
+    CHECK_THROWS(usd >= eur, std::invalid_argument);
+    CHECK_THROWS(Money::of(1, 0, ""), std::invalid_argument);
 }
 
 static void testResourcesAndCost() {

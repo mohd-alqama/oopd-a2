@@ -2,6 +2,7 @@
 // and runs a batch of purchase requests through the acquisition manager.
 
 #include <iostream>
+#include <stdexcept>
 
 #include "bookmgmt/bookmgmt.h"
 
@@ -346,6 +347,23 @@ int main() {
     lendingCatalog.closeSession("LEND-EB1", "PATRON-001");
     std::cout << "Licensed seats available after closing a session: "
               << lendingCatalog.availableSeats("LEND-EB1") << '\n';
+
+    // Q15: currency-aware Money operations.
+    std::cout << "\n=== Q15: currency-aware money ===\n";
+    const Money usdAmount = Money::of(25, 50, "USD");
+    const Money usdFee = Money::of(4, 25, "USD");
+    std::cout << "Amount: " << usdAmount << " " << usdAmount.currencyCode()
+              << '\n';
+    std::cout << "Amount plus fee: " << (usdAmount + usdFee) << " "
+              << usdAmount.currencyCode() << '\n';
+    try {
+        const Money eurAmount = Money::of(10, 0, "EUR");
+        std::cout << "Mixed-currency total: " << (usdAmount + eurAmount)
+                  << '\n';
+    } catch (const std::invalid_argument& error) {
+        std::cout << "Mixed-currency operation rejected: " << error.what()
+                  << '\n';
+    }
 
     return 0;
 }

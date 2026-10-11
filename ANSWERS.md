@@ -232,7 +232,7 @@ A resource can have offers from multiple vendors, each with its own unit price. 
 
 ## Q13 — Catalogue Searches
 
-**Status:** Implemented; verification pending.
+**Status:** Completed and verified.
 
 ### Design Decisions
 
@@ -246,7 +246,7 @@ A resource can have offers from multiple vendors, each with its own unit price. 
 
 ## Q14 — Lending
 
-**Status:** Implemented; verification pending.
+**Status:** Completed and verified.
 
 ### Design Decisions
 
@@ -261,3 +261,18 @@ A resource can have offers from multiple vendors, each with its own unit price. 
 ### Written Answer — Lending
 
 Print resources can be borrowed while copies are available. The catalogue tracks the patron holding each borrowed copy, and a return is accepted only when that patron has borrowed the resource. Electronic resources use sessions instead of physical borrowing. The number of concurrent sessions cannot exceed the number of licensed seats held by the library. Closing a session releases its seat. Operations on unknown resources, invalid patron IDs, incorrect resource types, or unavailable copies/seats are rejected.
+
+
+## Q15 — Currency-aware Money
+
+**Status:** Completed and verified.
+
+### Design Decisions
+
+- Added a currency code to `Money`, defaulting to `INR` for compatibility with existing calls.
+- Added currency-aware constructors through `Money::of()` and `Money::fromMinor()`, plus a `currencyCode()` accessor.
+- Addition, subtraction, and all six comparison operators reject mismatched currency codes with `std::invalid_argument`.
+- Multiplication preserves the amount's currency.
+- Preserved the existing numeric `toString()` representation.
+- Updated pricing, tax, and rollover calculations to preserve currency codes.
+- Added regression tests and a demo for same-currency and mixed-currency operations.

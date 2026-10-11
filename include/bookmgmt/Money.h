@@ -1,50 +1,82 @@
 #pragma once
-// Money: fixed-point currency amount stored in minor units (e.g. paise/cents).
-// Using an integer avoids floating-point rounding errors in cost/budget sums.
+// Money: fixed-point amount in minor units, with an explicit currency code.
 
 #include <cstdint>
 #include <iosfwd>
+#include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace bookmgmt {
 
 class Money {
 public:
-    constexpr Money() = default;
+    Money() = default;
 
-    // Construct from minor units: Money::fromMinor(12550) == 125.50
-    static constexpr Money fromMinor(std::int64_t minor) { return Money(minor); }
-    // Construct from major + minor parts: Money::of(125, 50) == 125.50
-    static Money of(std::int64_t major, int minor = 0);
+    static Money fromMinor(std::int64_t minor,
+                           std::string currency = "INR") {
+        return Money(minor, std::move(currency));
+    }
 
-    constexpr std::int64_t minorUnits() const { return minor_; }
+    static Money of(std::int64_t major, int minor = 0,
+                    std::string currency = "INR");
+
+    std::int64_t minorUnits() const { return minor_; }
+    const std::string& currencyCode() const { return currency_; }
     double toDouble() const { return static_cast<double>(minor_) / 100.0; }
-    std::string toString() const;  // "1234.50" / "-3.05"
+    std::string toString() const;
 
-    constexpr bool isZero() const { return minor_ == 0; }
-    constexpr bool isNegative() const { return minor_ < 0; }
+    bool isZero() const { return minor_ == 0; }
+    bool isNegative() const { return minor_ < 0; }
 
-    Money& operator+=(Money o) { minor_ += o.minor_; return *this; }
-    Money& operator-=(Money o) { minor_ -= o.minor_; return *this; }
-    Money& operator*=(std::int64_t k) { minor_ *= k; return *this; }
+    Money& operator+=(const Money& other);
+    Money& operator-=(const Money& other);
+    Money& operator*=(std::int64_t factor) {
+        minor_ *= factor;
+        return *this;
+    }
 
-    friend Money operator+(Money a, Money b) { return a += b; }
-    friend Money operator-(Money a, Money b) { return a -= b; }
-    friend Money operator*(Money a, std::int64_t k) { return a *= k; }
-    friend Money operator*(std::int64_t k, Money a) { return a *= k; }
+    friend Money operator+(Money lhs, const Money& rhs) {
+        return lhs += rhs;
+    }
+    friend Money operator-(Money lhs, const Money& rhs) {
+        return lhs -= rhs;
+    }
+    friend Money operator*(Money amount, std::int64_t factor) {
+        return amount *= factor;
+    }
+    friend Money operator*(std::int64_t factor, Money amount) {
+        return amount *= factor;
+    }
 
-    friend constexpr bool operator==(Money a, Money b) { return a.minor_ == b.minor_; }
-    friend constexpr bool operator!=(Money a, Money b) { return a.minor_ != b.minor_; }
-    friend constexpr bool operator<(Money a, Money b) { return a.minor_ < b.minor_; }
-    friend constexpr bool operator<=(Money a, Money b) { return a.minor_ <= b.minor_; }
-    friend constexpr bool operator>(Money a, Money b) { return a.minor_ > b.minor_; }
-    friend constexpr bool operator>=(Money a, Money b) { return a.minor_ >= b.minor_; }
+    friend bool operator==(const Money& lhs, const Money& rhs);
+    friend bool operator!=(const Money& lhs, const Money& rhs) {
+        return !(lhs == rhs);
+    }
+    friend bool operator<(const Money& lhs, const Money& rhs);
+    friend bool operator<=(const Money& lhs, const Money& rhs) {
+        return !(rhs < lhs);
+    }
+    friend bool operator>(const Money& lhs, const Money& rhs) {
+        return rhs < lhs;
+    }
+    friend bool operator>=(const Money& lhs, const Money& rhs) {
+        return !(lhs < rhs);
+    }
 
 private:
-    explicit constexpr Money(std::int64_t minor) : minor_(minor) {}
+    Money(std::int64_t minor, std::string currency)
+        : minor_(minor), currency_(std::move(currency)) {
+        if (currency_.empty())
+            throw std::invalid_argument("currency code must not be empty");
+    }
+
+    void requireSameCurrency(const Money& other) const;
+
     std::int64_t minor_ = 0;
+    std::string currency_ = "INR";
 };
 
-std::ostream& operator<<(std::ostream& os, Money m);
+std::ostream& operator<<(std::ostream& os, const Money& money);
 
 }  // namespace bookmgmt

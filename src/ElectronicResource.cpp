@@ -37,7 +37,8 @@ Money ElectronicResource::costForUnitPrice(int seats, Money price) const {
     const int halfPriceSeats = seats > 50 ? seats - 50 : 0;
     const Money seatCost =
         price * fullPriceSeats +
-        Money::fromMinor((price.minorUnits() * halfPriceSeats) / 2);
+        Money::fromMinor((price.minorUnits() * halfPriceSeats) / 2,
+                        price.currencyCode());
     return platformFee_ + seatCost;
 }
 

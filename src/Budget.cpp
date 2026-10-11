@@ -137,7 +137,7 @@ Budget Budget::rollover(int carryForwardPercent) const {
         whole * carryForwardPercent +
         (remainder * carryForwardPercent) / 100;
 
-    Budget nextYear(Money::fromMinor(carried));
+    Budget nextYear(Money::fromMinor(carried, total_.currencyCode()));
     for (const auto& entry : quotas_) {
         nextYear.setQuota(entry.first, entry.second);
     }

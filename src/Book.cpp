@@ -38,7 +38,8 @@ Money Book::costForUnitPrice(int quantity, Money price) const {
         binding_ == Binding::Hardcover ? 120 : 100;
     const std::int64_t bulkPercent = quantity >= 10 ? 90 : 100;
     return Money::fromMinor(
-        (listedTotal.minorUnits() * bindingPercent * bulkPercent) / 10000);
+        (listedTotal.minorUnits() * bindingPercent * bulkPercent) / 10000,
+        listedTotal.currencyCode());
 }
 
 void Book::printDetails(std::ostream& os) const {
