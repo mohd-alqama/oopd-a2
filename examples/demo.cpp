@@ -222,5 +222,17 @@ int main() {
               << csBudget.spent() << "\n";
     departmentAcq.printReport(std::cout);
 
+    // Q10: Carry forward a configurable percentage of unspent funds.
+    std::cout << "\n=== Q10: Year-end budget rollover ===\n";
+    Budget currentYear(Money::of(1000));
+    currentYear.setQuota(ResourceCategory::Book, {10, Money::of(700)});
+    currentYear.commit(ResourceCategory::Book, 2, Money::of(300));
+    Budget nextYear = currentYear.rollover(60);
+    std::cout << "Current-year remaining: " << currentYear.remaining() << "\n";
+    std::cout << "Carry-forward percentage: 60%\n";
+    std::cout << "Next-year budget: " << nextYear.total() << "\n";
+    std::cout << "Next-year spending: " << nextYear.spent() << "\n";
+    nextYear.print(std::cout);
+
     return 0;
 }

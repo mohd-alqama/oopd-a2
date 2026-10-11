@@ -308,6 +308,47 @@ static void testBudget() {
     CHECK(b.usageFor(ResourceCategory::Book).spent == Money::of(150));
 }
 
+static void testBudgetRollover() {
+    Budget current(Money::of(1000));
+    current.setQuota(ResourceCategory::Book, {10, Money::of(600)});
+    current.setQuota(ResourceCategory::Journal, {3, Money::of(200)});
+    current.commit(ResourceCategory::Book, 2, Money::of(250));
+    current.commit(ResourceCategory::Journal, 1, Money::of(100));
+
+    // 1000 - 350 = 650 unspent; 50% carries forward as 325.
+    Budget next = current.rollover(50);
+    CHECK(next.total() == Money::of(325));
+    CHECK(next.spent() == Money::of(0));
+    CHECK(next.remaining() == Money::of(325));
+    CHECK(next.usageFor(ResourceCategory::Book).units == 0);
+    CHECK(next.usageFor(ResourceCategory::Book).spent == Money::of(0));
+    CHECK(next.usageFor(ResourceCategory::Journal).units == 0);
+    CHECK(next.quotaFor(ResourceCategory::Book)->maxUnits == 10);
+    CHECK(next.quotaFor(ResourceCategory::Book)->maxSpend == Money::of(600));
+    CHECK(next.quotaFor(ResourceCategory::Journal)->maxUnits == 3);
+    CHECK(next.quotaFor(ResourceCategory::Journal)->maxSpend == Money::of(200));
+
+    // The source budget remains unchanged.
+    CHECK(current.total() == Money::of(1000));
+    CHECK(current.spent() == Money::of(350));
+    CHECK(current.remaining() == Money::of(650));
+    CHECK(current.usageFor(ResourceCategory::Book).units == 2);
+
+    CHECK(current.rollover(0).total() == Money::of(0));
+    CHECK(current.rollover(100).total() == Money::of(650));
+
+    // Fractional minor units are rounded down.
+    Budget fractional(Money::fromMinor(3));
+    CHECK(fractional.rollover(50).total() == Money::fromMinor(1));
+
+    Budget fullySpent(Money::of(100));
+    fullySpent.commit(ResourceCategory::Book, 1, Money::of(100));
+    CHECK(fullySpent.rollover(100).total() == Money::of(0));
+
+    CHECK_THROWS(current.rollover(-1), std::invalid_argument);
+    CHECK_THROWS(current.rollover(101), std::invalid_argument);
+}
+
 static void testJournalBudget() {
     Budget b(Money::of(2000));
     b.setQuota(ResourceCategory::Journal, {4, Money::of(800)});
@@ -638,6 +679,7 @@ int main() {
     testResourcesAndCost();
     testCatalog();
     testBudget();
+    testBudgetRollover();
     testJournalBudget();
     testAcquisition();
     testTaxes();

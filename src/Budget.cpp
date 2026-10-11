@@ -123,6 +123,27 @@ void Budget::refund(ResourceCategory c, int units, Money cost) {
     spent_ -= cost;
 }
 
+Budget Budget::rollover(int carryForwardPercent) const {
+    if (carryForwardPercent < 0 || carryForwardPercent > 100) {
+        throw std::invalid_argument(
+            "carry-forward percentage must be between 0 and 100");
+    }
+
+    const std::int64_t unspent = remaining().minorUnits();
+    // Divide before multiplying to avoid overflowing unspent * percentage.
+    const std::int64_t whole = unspent / 100;
+    const std::int64_t remainder = unspent % 100;
+    const std::int64_t carried =
+        whole * carryForwardPercent +
+        (remainder * carryForwardPercent) / 100;
+
+    Budget nextYear(Money::fromMinor(carried));
+    for (const auto& entry : quotas_) {
+        nextYear.setQuota(entry.first, entry.second);
+    }
+    return nextYear;
+}
+
 void Budget::print(std::ostream& os) const {
     os << "Budget: total " << total_ << ", spent " << spent_ << ", remaining "
        << remaining() << "\n";

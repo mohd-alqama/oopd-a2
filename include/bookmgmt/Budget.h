@@ -53,6 +53,11 @@ public:
     // allowance. Throws std::invalid_argument if the reversal is invalid.
     void refund(ResourceCategory c, int units, Money cost);
 
+    // Creates next year's budget using this year's unspent amount.
+    // Percentage must be between 0 and 100 inclusive. Category quota
+    // limits carry forward, but the new budget starts with zero usage.
+    Budget rollover(int carryForwardPercent) const;
+
     void print(std::ostream& os) const;
 
 private:

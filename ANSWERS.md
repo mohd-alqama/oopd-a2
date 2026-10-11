@@ -176,3 +176,21 @@ An approved purchase can be cancelled using its order number. Cancellation refun
 Each department is registered with its own `Budget` object, which maintains its own overall spending allowance and category quotas. A purchase request identifies the department to charge, and the acquisition manager checks and updates that department's budget. Batch requests are routed individually according to their department names. If an approved order is cancelled, its post-tax cost and unit quota are refunded to the original department, and the catalogue holdings are reduced accordingly. The order history and report retain the department name for purchases, rejected requests, and cancellation records. Requests using the legacy API are charged to the default `General` department.
 
 Department budget objects are supplied by the caller and must remain alive while the acquisition manager uses them.
+
+## Q10 — Year-end Rollover
+
+**Status:** Completed.
+
+### Design Decisions
+
+- Added `Budget::rollover(int carryForwardPercent)` to create a new year's budget from the current year's unspent amount.
+- Validated the carry-forward percentage as an inclusive range from 0 to 100.
+- Used integer minor-unit arithmetic and rounded down to the nearest minor unit.
+- Copied category quota limits into the new budget while resetting spending and category usage to zero.
+- Left the current year's budget unchanged.
+- Added tests for partial, zero-percent, and full carry-forward; rounding; quota preservation; fresh usage; unchanged source state; and invalid percentages.
+- Extended the demo to show a 60% year-end rollover.
+
+### Written Answer — Year-end Rollover
+
+The new budget is calculated by multiplying the current budget's unspent amount by the configured carry-forward percentage. The percentage must be between 0 and 100 inclusive. Calculations use integer minor currency units, with fractional minor units rounded down. The resulting amount becomes the next year's total budget. Category quota limits are retained, while spending and quota usage start at zero for the new year. The original budget is not modified.
