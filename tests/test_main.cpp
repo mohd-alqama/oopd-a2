@@ -283,6 +283,60 @@ static void testCatalog() {
     CHECK_THROWS(c.remove("R1"), NotFoundError);
 }
 
+
+static void testLendingQ14() {
+    Catalog catalog;
+    catalog.emplace<Book>("L-B", "Print Book", std::vector<std::string>{"Author"},
+                          "L-ISBN", "Press", 2024, Money::of(10));
+    catalog.emplace<Journal>("L-J", "Print Journal", "1111-2222", 12,
+                             "Press", 2024, Money::of(5));
+    catalog.emplace<EBook>("L-EB", "Digital Book", std::vector<std::string>{"Author"},
+                           "L-EISBN", "Digital Press", 2024, Money::of(2),
+                           "https://example.com", EBookFormat::PDF, false);
+
+    catalog.addHoldings("L-B", 2);
+    catalog.addHoldings("L-J", 1);
+    catalog.addHoldings("L-EB", 2);
+
+    // Q14: lending and electronic sessions.
+    CHECK(catalog.availableCopies("L-B") == 2);
+    catalog.borrowCopy("L-B", "P1");
+    catalog.borrowCopy("L-B", "P2");
+    CHECK(catalog.borrowedCopies("L-B") == 2);
+    CHECK(catalog.availableCopies("L-B") == 0);
+    CHECK_THROWS(catalog.borrowCopy("L-B", "P3"), std::invalid_argument);
+    CHECK_THROWS(catalog.borrowCopy("L-B", "P1"), std::invalid_argument);
+    CHECK_THROWS(catalog.returnCopy("L-B", "P3"), std::invalid_argument);
+    catalog.returnCopy("L-B", "P1");
+    CHECK(catalog.availableCopies("L-B") == 1);
+    CHECK(catalog.borrowedCopies("L-B") == 1);
+    CHECK_THROWS(catalog.borrowCopy("L-B", ""), std::invalid_argument);
+    CHECK_THROWS(catalog.borrowCopy("missing", "P1"), NotFoundError);
+    CHECK_THROWS(catalog.borrowCopy("L-EB", "P1"), std::invalid_argument);
+    CHECK_THROWS(catalog.openSession("L-B", "P1"), std::invalid_argument);
+
+    catalog.borrowCopy("L-J", "P4");
+    CHECK(catalog.availableCopies("L-J") == 0);
+    catalog.returnCopy("L-J", "P4");
+
+    CHECK(catalog.availableSeats("L-EB") == 2);
+    catalog.openSession("L-EB", "P1");
+    catalog.openSession("L-EB", "P2");
+    CHECK(catalog.activeSessions("L-EB") == 2);
+    CHECK(catalog.availableSeats("L-EB") == 0);
+    CHECK_THROWS(catalog.openSession("L-EB", "P3"), std::invalid_argument);
+    CHECK_THROWS(catalog.openSession("L-EB", "P1"), std::invalid_argument);
+    CHECK_THROWS(catalog.closeSession("L-EB", "P3"), std::invalid_argument);
+    catalog.closeSession("L-EB", "P1");
+    CHECK(catalog.activeSessions("L-EB") == 1);
+    CHECK(catalog.availableSeats("L-EB") == 1);
+    CHECK_THROWS(catalog.openSession("L-EB", ""), std::invalid_argument);
+    CHECK_THROWS(catalog.openSession("missing", "P1"), NotFoundError);
+    CHECK_THROWS(catalog.closeSession("L-B", "P2"), std::invalid_argument);
+    CHECK_THROWS(catalog.availableSeats("L-B"), std::invalid_argument);
+    CHECK_THROWS(catalog.availableCopies("L-EB"), std::invalid_argument);
+}
+
 static void testBudget() {
     Budget b(Money::of(1000));
 
@@ -889,6 +943,7 @@ int main() {
     testMoney();
     testResourcesAndCost();
     testCatalog();
+    testLendingQ14();
     testBudget();
     testBudgetRollover();
     testJournalBudget();

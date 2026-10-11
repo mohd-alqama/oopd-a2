@@ -242,3 +242,22 @@ A resource can have offers from multiple vendors, each with its own unit price. 
 - Kept the existing query return type and ID-sorted result order.
 - Empty author/identifier searches return no results; reversed year ranges throw `std::invalid_argument`.
 - Added tests for matching, non-matching, case-insensitive author queries, identifier types, inclusive year boundaries, and invalid ranges, plus a Q13 demo.
+
+
+## Q14 — Lending
+
+**Status:** Implemented; verification pending.
+
+### Design Decisions
+
+- Added patron-aware borrowing and return operations for print resources.
+- Added patron-aware open/close session operations for electronic resources.
+- Enforced print-copy limits using catalogue holdings and current borrowing records.
+- Enforced electronic concurrency limits using licensed-seat holdings and active sessions.
+- Prevented duplicate borrowing/session entries for the same patron and resource.
+- Rejected empty patron IDs, unknown resources, wrong resource types, unavailable copies/seats, and unmatched returns/session closures.
+- Added tests and a demo for borrowing, returning, opening sessions, closing sessions, and limit enforcement.
+
+### Written Answer — Lending
+
+Print resources can be borrowed while copies are available. The catalogue tracks the patron holding each borrowed copy, and a return is accepted only when that patron has borrowed the resource. Electronic resources use sessions instead of physical borrowing. The number of concurrent sessions cannot exceed the number of licensed seats held by the library. Closing a session releases its seat. Operations on unknown resources, invalid patron IDs, incorrect resource types, or unavailable copies/seats are rejected.

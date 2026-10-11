@@ -68,6 +68,90 @@ void Catalog::addHoldings(const std::string& id, int units) {
     it->second.holdings += units;
 }
 
+
+namespace {
+void validatePatronId(const std::string& patronId) {
+    if (patronId.empty())
+        throw std::invalid_argument("patron ID must not be empty");
+}
+}  // namespace
+
+void Catalog::borrowCopy(const std::string& id, const std::string& patronId) {
+    validatePatronId(patronId);
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    if (dynamic_cast<const ElectronicResource*>(it->second.resource.get()))
+        throw std::invalid_argument("electronic resources use sessions, not print borrowing");
+    Entry& entry = it->second;
+    if (entry.borrowers.count(patronId))
+        throw std::invalid_argument("patron already has a copy of this resource");
+    if (static_cast<int>(entry.borrowers.size()) >= entry.holdings)
+        throw std::invalid_argument("no available print copies");
+    entry.borrowers.insert(patronId);
+}
+
+void Catalog::returnCopy(const std::string& id, const std::string& patronId) {
+    validatePatronId(patronId);
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    if (dynamic_cast<const ElectronicResource*>(it->second.resource.get()))
+        throw std::invalid_argument("electronic resources use sessions, not print returns");
+    if (it->second.borrowers.erase(patronId) == 0)
+        throw std::invalid_argument("patron has no borrowed copy of this resource");
+}
+
+void Catalog::openSession(const std::string& id, const std::string& patronId) {
+    validatePatronId(patronId);
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    if (!dynamic_cast<const ElectronicResource*>(it->second.resource.get()))
+        throw std::invalid_argument("print resources do not support electronic sessions");
+    Entry& entry = it->second;
+    if (entry.sessionPatrons.count(patronId))
+        throw std::invalid_argument("patron already has an active session");
+    if (static_cast<int>(entry.sessionPatrons.size()) >= entry.holdings)
+        throw std::invalid_argument("no licensed seats available");
+    entry.sessionPatrons.insert(patronId);
+}
+
+void Catalog::closeSession(const std::string& id, const std::string& patronId) {
+    validatePatronId(patronId);
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    if (!dynamic_cast<const ElectronicResource*>(it->second.resource.get()))
+        throw std::invalid_argument("print resources do not support electronic sessions");
+    if (it->second.sessionPatrons.erase(patronId) == 0)
+        throw std::invalid_argument("patron has no active session for this resource");
+}
+
+int Catalog::borrowedCopies(const std::string& id) const {
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    return static_cast<int>(it->second.borrowers.size());
+}
+
+int Catalog::activeSessions(const std::string& id) const {
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    return static_cast<int>(it->second.sessionPatrons.size());
+}
+
+int Catalog::availableCopies(const std::string& id) const {
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    if (dynamic_cast<const ElectronicResource*>(it->second.resource.get()))
+        throw std::invalid_argument("electronic resources have licensed seats, not print copies");
+    return it->second.holdings - static_cast<int>(it->second.borrowers.size());
+}
+
+int Catalog::availableSeats(const std::string& id) const {
+    auto it = items_.find(id);
+    if (it == items_.end()) throw NotFoundError(id);
+    if (!dynamic_cast<const ElectronicResource*>(it->second.resource.get()))
+        throw std::invalid_argument("print resources do not have licensed seats");
+    return it->second.holdings - static_cast<int>(it->second.sessionPatrons.size());
+}
+
 std::vector<const Resource*> Catalog::where(
     const std::function<bool(const Resource&)>& pred) const {
     std::vector<const Resource*> out;

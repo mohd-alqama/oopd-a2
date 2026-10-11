@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,16 @@ public:
     int holdings(const std::string& id) const;
     void addHoldings(const std::string& id, int units);
 
+   // Q14: lending for print resources and sessions for electronic resources.
+   void borrowCopy(const std::string& id, const std::string& patronId);
+   void returnCopy(const std::string& id, const std::string& patronId);
+   void openSession(const std::string& id, const std::string& patronId);
+   void closeSession(const std::string& id, const std::string& patronId);
+   int borrowedCopies(const std::string& id) const;
+   int activeSessions(const std::string& id) const;
+   int availableCopies(const std::string& id) const;
+   int availableSeats(const std::string& id) const;
+
     // Queries. Results are in id order and point into the catalog.
     std::vector<const Resource*> all() const;
     std::vector<const Resource*> byCategory(ResourceCategory c) const;
@@ -53,6 +64,8 @@ private:
     struct Entry {
         std::unique_ptr<Resource> resource;
         int holdings = 0;
+       std::set<std::string> borrowers;
+       std::set<std::string> sessionPatrons;
     };
     std::map<std::string, Entry> items_;
 };

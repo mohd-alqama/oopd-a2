@@ -316,5 +316,36 @@ int main() {
     for (const Resource* resource : searchCatalog.searchYearRange(2020, 2022))
         std::cout << "  " << resource->id() << " (" << resource->year() << ")\n";
 
+
+    // Q14: print lending and concurrent electronic sessions.
+    Catalog lendingCatalog;
+    lendingCatalog.emplace<Book>(
+        "LEND-B1", "Library Lending Example",
+        std::vector<std::string>{"Demo Author"}, "ISBN-LEND-1",
+        "Example Press", 2025, Money::of(20));
+    lendingCatalog.emplace<EBook>(
+        "LEND-EB1", "Online Reference Example",
+        std::vector<std::string>{"Demo Author"}, "ISBN-LEND-2",
+        "Digital Press", 2025, Money::of(5), "https://example.com/reference",
+        EBookFormat::EPUB, false);
+    lendingCatalog.addHoldings("LEND-B1", 2);
+    lendingCatalog.addHoldings("LEND-EB1", 2);
+
+    std::cout << "\n=== Q14: lending ===\n";
+    lendingCatalog.borrowCopy("LEND-B1", "PATRON-001");
+    std::cout << "Print copies available after borrowing: "
+              << lendingCatalog.availableCopies("LEND-B1") << '\n';
+    lendingCatalog.returnCopy("LEND-B1", "PATRON-001");
+    std::cout << "Print copies available after return: "
+              << lendingCatalog.availableCopies("LEND-B1") << '\n';
+
+    lendingCatalog.openSession("LEND-EB1", "PATRON-001");
+    lendingCatalog.openSession("LEND-EB1", "PATRON-002");
+    std::cout << "Electronic sessions active: "
+              << lendingCatalog.activeSessions("LEND-EB1") << '\n';
+    lendingCatalog.closeSession("LEND-EB1", "PATRON-001");
+    std::cout << "Licensed seats available after closing a session: "
+              << lendingCatalog.availableSeats("LEND-EB1") << '\n';
+
     return 0;
 }
