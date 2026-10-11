@@ -236,6 +236,39 @@ static void testCatalog() {
                  DuplicateIdError);
 
     CHECK(c.searchTitle("clean").size() == 2);
+
+    // Q13: author, ISBN/ISSN, and inclusive publication-year searches.
+    Catalog searchCatalog;
+    searchCatalog.emplace<Book>("B3", "Older Reference", std::vector<std::string>{"Jane Smith"},
+                                "978-OLD", "Reference Press", 1999, Money::of(2));
+    searchCatalog.emplace<Journal>("J13", "Science Review", "2049-3630", 4,
+                                   "Science Press", 2010, Money::of(3));
+    searchCatalog.emplace<EBook>("EB2", "Modern C++", std::vector<std::string>{"Jane Smith"},
+                                "978-DIGITAL", "Digital Press", 2022, Money::of(4),
+                                "https://example.com/modern", EBookFormat::EPUB, false);
+
+    const auto authorResults = searchCatalog.searchAuthor("jAnE sMi");
+    CHECK(authorResults.size() == 2);
+    CHECK(authorResults[0]->id() == "B3");
+    CHECK(authorResults[1]->id() == "EB2");
+    CHECK(searchCatalog.searchAuthor("missing author").empty());
+    CHECK(searchCatalog.searchAuthor("").empty());
+
+    const auto isbnResults = searchCatalog.searchIdentifier("978-OLD");
+    CHECK(isbnResults.size() == 1);
+    CHECK(isbnResults[0]->id() == "B3");
+    CHECK(searchCatalog.searchIdentifier("978-OLD").size() == 1);
+    CHECK(searchCatalog.searchIdentifier("2049-3630").size() == 1);
+    CHECK(searchCatalog.searchIdentifier("not-an-identifier").empty());
+    CHECK(searchCatalog.searchIdentifier("").empty());
+
+    const auto yearResults = searchCatalog.searchYearRange(2010, 2022);
+    CHECK(yearResults.size() == 2);
+    CHECK(yearResults[0]->id() == "EB2");
+    CHECK(yearResults[1]->id() == "J13");
+    CHECK(searchCatalog.searchYearRange(1999, 1999).size() == 1);
+    CHECK(searchCatalog.searchYearRange(2030, 2040).empty());
+    CHECK_THROWS(searchCatalog.searchYearRange(2022, 2010), std::invalid_argument);
     CHECK(c.byCategory(ResourceCategory::ElectronicResource).size() == 1);
     CHECK(c.byCategory(ResourceCategory::EBook).size() == 1);
     CHECK(c.where([](const Resource& r) { return r.isDigital(); }).size() == 2);

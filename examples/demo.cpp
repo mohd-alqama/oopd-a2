@@ -291,5 +291,30 @@ int main() {
     std::cout << "Selected vendor: " << vendorOrder.vendor << "\n";
     vendorAcq.printReport(std::cout);
 
+    // Q13: search catalogue entries by author, identifier, and year range.
+    Catalog searchCatalog;
+    searchCatalog.emplace<Book>(
+        "S001", "Algorithms in Practice", std::vector<std::string>{"R. Kumar"},
+        "978-SEARCH-001", "Academic Press", 2020, Money::of(50));
+    searchCatalog.emplace<EBook>(
+        "S002", "Modern Algorithms", std::vector<std::string>{"R. Kumar"},
+        "978-SEARCH-002", "Digital Press", 2023, Money::of(25),
+        "https://example.com/algorithms", EBookFormat::PDF, false);
+    searchCatalog.emplace<Journal>(
+        "S003", "Computing Review", "2049-3630", 4,
+        "Research Press", 2022, Money::of(30));
+
+    std::cout << "\n=== Q13: catalogue searches ===\n";
+    std::cout << "Resources by author R. Kumar:\n";
+    for (const Resource* resource : searchCatalog.searchAuthor("r. kumar"))
+        std::cout << "  " << resource->id() << " — " << resource->title() << '\n';
+
+    const auto identifierMatches = searchCatalog.searchIdentifier("2049-3630");
+    std::cout << "ISSN 2049-3630 matches: " << identifierMatches.size() << '\n';
+
+    std::cout << "Resources published from 2020 through 2022:\n";
+    for (const Resource* resource : searchCatalog.searchYearRange(2020, 2022))
+        std::cout << "  " << resource->id() << " (" << resource->year() << ")\n";
+
     return 0;
 }

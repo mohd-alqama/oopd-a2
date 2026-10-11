@@ -228,3 +228,17 @@ All-or-nothing batch processing ensures that a batch does not partially succeed 
 ### Written Answer — Vendor Selection
 
 A resource can have offers from multiple vendors, each with its own unit price. For each requested quantity, the acquisition manager calculates the total cost under each offer using the resource's pricing rules and selects the lowest-cost vendor. The selected cost is used for tax calculations, budget and quota checks, and purchasing. The order history identifies the vendor used, including on cancellation records. If no vendor offers are registered for a resource, its existing resource price is used.
+
+
+## Q13 — Catalogue Searches
+
+**Status:** Implemented; verification pending.
+
+### Design Decisions
+
+- Added `Catalog::searchAuthor()` for case-insensitive partial matches against book and e-book author names.
+- Added `Catalog::searchIdentifier()` for exact ISBN matches on books/e-books and exact ISSN matches on journals.
+- Added `Catalog::searchYearRange()` for inclusive publication-year ranges across all resource types.
+- Kept the existing query return type and ID-sorted result order.
+- Empty author/identifier searches return no results; reversed year ranges throw `std::invalid_argument`.
+- Added tests for matching, non-matching, case-insensitive author queries, identifier types, inclusive year boundaries, and invalid ranges, plus a Q13 demo.

@@ -5,6 +5,9 @@
 #include <stdexcept>
 
 #include "bookmgmt/Exceptions.h"
+#include "bookmgmt/Book.h"
+#include "bookmgmt/EBook.h"
+#include "bookmgmt/Journal.h"
 
 namespace bookmgmt {
 
@@ -85,6 +88,51 @@ std::vector<const Resource*> Catalog::searchTitle(const std::string& text) const
     const std::string needle = lower(text);
     return where([&needle](const Resource& r) {
         return lower(r.title()).find(needle) != std::string::npos;
+    });
+}
+
+std::vector<const Resource*> Catalog::searchAuthor(const std::string& text) const {
+    const std::string needle = lower(text);
+    if (needle.empty()) return {};
+
+    return where([&needle](const Resource& r) {
+        const auto matchesAuthor = [&needle](const std::vector<std::string>& authors) {
+            for (const auto& author : authors) {
+                if (lower(author).find(needle) != std::string::npos) return true;
+            }
+            return false;
+        };
+
+        if (const auto* book = dynamic_cast<const Book*>(&r))
+            return matchesAuthor(book->authors());
+        if (const auto* ebook = dynamic_cast<const EBook*>(&r))
+            return matchesAuthor(ebook->authors());
+        return false;
+    });
+}
+
+std::vector<const Resource*> Catalog::searchIdentifier(
+    const std::string& identifier) const {
+    if (identifier.empty()) return {};
+
+    return where([&identifier](const Resource& r) {
+        if (const auto* book = dynamic_cast<const Book*>(&r))
+            return book->isbn() == identifier;
+        if (const auto* ebook = dynamic_cast<const EBook*>(&r))
+            return ebook->isbn() == identifier;
+        if (const auto* journal = dynamic_cast<const Journal*>(&r))
+            return journal->issn() == identifier;
+        return false;
+    });
+}
+
+std::vector<const Resource*> Catalog::searchYearRange(
+    int firstYear, int lastYear) const {
+    if (firstYear > lastYear)
+        throw std::invalid_argument("first publication year must not exceed last year");
+
+    return where([firstYear, lastYear](const Resource& r) {
+        return r.year() >= firstYear && r.year() <= lastYear;
     });
 }
 
