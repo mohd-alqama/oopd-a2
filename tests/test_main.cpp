@@ -537,6 +537,87 @@ static void testTitleLimits() {
     CHECK(batchAcq.canPurchase("B2", 1));
 }
 
+
+static void testAllOrNothingBatch() {
+    // Q11: Successful all-or-nothing batch commits every request.
+    Catalog c;
+    c.emplace<Book>("AON1", "Atomic One", std::vector<std::string>{"Author"},
+                    "ISBN-AON1", "Press", 2026, Money::of(100));
+    c.emplace<Book>("AON2", "Atomic Two", std::vector<std::string>{"Author"},
+                    "ISBN-AON2", "Press", 2026, Money::of(100));
+
+    Budget b(Money::of(300));
+    AcquisitionManager acq(c, b);
+
+    const auto successful =
+        acq.processBatch({{"AON1", 1}, {"AON2", 1}}, true);
+    CHECK(successful.size() == 2);
+    CHECK(successful[0].approved && successful[1].approved);
+    CHECK(b.spent() == Money::of(200));
+    CHECK(c.holdings("AON1") == 1 && c.holdings("AON2") == 1);
+
+    // A later overall-budget failure rejects every request without buying.
+    Catalog c2;
+    c2.emplace<Book>("AON3", "Budget One", std::vector<std::string>{"Author"},
+                     "ISBN-AON3", "Press", 2026, Money::of(100));
+    c2.emplace<Book>("AON4", "Budget Two", std::vector<std::string>{"Author"},
+                     "ISBN-AON4", "Press", 2026, Money::of(100));
+    Budget b2(Money::of(150));
+    AcquisitionManager acq2(c2, b2);
+
+    const auto rejected =
+        acq2.processBatch({{"AON3", 1}, {"AON4", 1}}, true);
+    CHECK(rejected.size() == 2);
+    CHECK(!rejected[0].approved && !rejected[1].approved);
+    CHECK(rejected[1].reason.find("overall budget exceeded") !=
+          std::string::npos);
+    CHECK(rejected[0].reason.find("batch aborted") != std::string::npos);
+    CHECK(b2.spent() == Money::of(0));
+    CHECK(c2.holdings("AON3") == 0 && c2.holdings("AON4") == 0);
+
+    // A title-limit failure also rolls back earlier valid requests.
+    Catalog c3;
+    c3.emplace<Book>("AON5", "Title One", std::vector<std::string>{"Author"},
+                     "ISBN-AON5", "Press", 2026, Money::of(10));
+    c3.emplace<Book>("AON6", "Title Two", std::vector<std::string>{"Author"},
+                     "ISBN-AON6", "Press", 2026, Money::of(10));
+    Budget b3(Money::of(100));
+    AcquisitionManager acq3(c3, b3);
+    acq3.setTitleLimit(ResourceCategory::Book, 1);
+
+    const auto titleRejected =
+        acq3.processBatch({{"AON5", 1}, {"AON6", 1}}, true);
+    CHECK(titleRejected.size() == 2);
+    CHECK(!titleRejected[0].approved && !titleRejected[1].approved);
+    CHECK(titleRejected[1].reason.find("title limit exceeded") !=
+          std::string::npos);
+    CHECK(b3.spent() == Money::of(0));
+    CHECK(c3.holdings("AON5") == 0 && c3.holdings("AON6") == 0);
+    CHECK(acq3.titlesPurchased(ResourceCategory::Book) == 0);
+
+    // An unknown department prevents all purchases in the batch.
+    Catalog c4;
+    c4.emplace<Book>("AON7", "Department One", std::vector<std::string>{"Author"},
+                     "ISBN-AON7", "Press", 2026, Money::of(10));
+    Budget general(Money::of(100));
+    Budget physics(Money::of(100));
+    AcquisitionManager acq4(c4, general);
+    acq4.addDepartment("Physics", physics);
+
+    const auto departmentRejected = acq4.processBatch(
+        {{"AON7", 1, "Physics"}, {"AON7", 1, "Chemistry"}}, true);
+    CHECK(departmentRejected.size() == 2);
+    CHECK(!departmentRejected[0].approved &&
+          !departmentRejected[1].approved);
+    CHECK(departmentRejected[1].reason.find("unknown department") !=
+          std::string::npos);
+    CHECK(general.spent() == Money::of(0));
+    CHECK(physics.spent() == Money::of(0));
+    CHECK(c4.holdings("AON7") == 0);
+
+    CHECK(acq4.processBatch({}, true).empty());
+}
+
 static void testCancellation() {
     // Q8: Cancellation refunds the post-tax cost and restores holdings/quota.
     Catalog c;
@@ -684,6 +765,7 @@ int main() {
     testAcquisition();
     testTaxes();
     testTitleLimits();
+    testAllOrNothingBatch();
     testCancellation();
     testDepartmentBudgets();
     std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";

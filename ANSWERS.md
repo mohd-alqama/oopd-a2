@@ -194,3 +194,17 @@ Department budget objects are supplied by the caller and must remain alive while
 ### Written Answer — Year-end Rollover
 
 The new budget is calculated by multiplying the current budget's unspent amount by the configured carry-forward percentage. The percentage must be between 0 and 100 inclusive. Calculations use integer minor currency units, with fractional minor units rounded down. The resulting amount becomes the next year's total budget. Category quota limits are retained, while spending and quota usage start at zero for the new year. The original budget is not modified.
+
+## Q11 — All-or-Nothing Batch
+
+**Status:** Completed.
+
+### Design Decisions
+
+The existing one-argument `processBatch(reqs)` retains its sequential, best-effort behavior. A new overload, `processBatch(reqs, allOrNothing)`, enables all-or-nothing processing when the flag is `true`.
+
+In all-or-nothing mode, the service simulates requests against copies of the registered budgets and title-limit state. If any request fails validation, the batch is rejected without applying purchases to the real budgets or holdings. The returned records explain the failure and indicate that the other requests were aborted. If every request passes, the service applies the purchases in order.
+
+### Written Answer — All-or-Nothing Processing
+
+All-or-nothing batch processing ensures that a batch does not partially succeed because of a rejected request. The service first checks the requests against simulated budget and title-limit state. If any request cannot be approved, no purchase from the batch is applied. If every request is valid, all purchases are processed in order. The original `processBatch(reqs)` interface continues to use best-effort processing for compatibility.

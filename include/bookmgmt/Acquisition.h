@@ -81,8 +81,12 @@ public:
     // Cancels an approved purchase by order number. The original record is kept.
     const PurchaseRecord& cancel(int orderNo);
 
+    // Processes requests sequentially by default. When allOrNothing is true,
+    // no purchases are applied unless every request can be approved.
     std::vector<PurchaseRecord> processBatch(
         const std::vector<PurchaseRequest>& reqs);
+    std::vector<PurchaseRecord> processBatch(
+        const std::vector<PurchaseRequest>& reqs, bool allOrNothing);
 
     const std::vector<PurchaseRecord>& history() const { return history_; }
     Money totalSpent() const;

@@ -282,38 +282,138 @@ const PurchaseRecord& AcquisitionManager::cancel(int orderNo) {
 
 std::vector<PurchaseRecord> AcquisitionManager::processBatch(
     const std::vector<PurchaseRequest>& reqs) {
+    return processBatch(reqs, false);
+}
+
+std::vector<PurchaseRecord> AcquisitionManager::processBatch(
+    const std::vector<PurchaseRequest>& reqs, bool allOrNothing) {
+    if (!allOrNothing) {
+        std::vector<PurchaseRecord> results;
+        results.reserve(reqs.size());
+
+        for (const auto& req : reqs) {
+            const Resource* r = catalog_.find(req.resourceId);
+            Money preTaxCost;
+            Money postTaxCost;
+            std::string why;
+
+            if (!r) {
+                why = "resource not found: " + req.resourceId;
+            } else if (req.quantity <= 0) {
+                why = "quantity must be positive";
+            } else {
+                preTaxCost = r->costFor(req.quantity);
+                postTaxCost = calculatePostTaxCost(*r, req.quantity);
+                (void)canPurchase(req.resourceId, req.quantity, req.department,
+                                  &why);
+            }
+
+            if (why.empty()) {
+                results.push_back(
+                    purchase(req.resourceId, req.quantity, req.department));
+            } else {
+                PurchaseRecord& rejected =
+                    record(r, req.resourceId, req.quantity, preTaxCost,
+                           postTaxCost, false, why);
+                rejected.department = req.department;
+                results.push_back(rejected);
+            }
+        }
+        return results;
+    }
+
+    struct PendingRequest {
+        const Resource* resource;
+        Money preTaxCost;
+        Money postTaxCost;
+        std::string reason;
+    };
+
+    std::vector<PendingRequest> pending;
+    pending.reserve(reqs.size());
+
+    // Preserve aliases: two department names may refer to the same Budget.
+    std::map<const Budget*, Budget> simulatedBudgets;
+    for (const auto& entry : departmentBudgets_) {
+        simulatedBudgets.emplace(entry.second, *entry.second);
+    }
+
+    auto simulatedTitles = purchasedTitles_;
+    std::string failure;
+
+    for (const auto& req : reqs) {
+        const Resource* resource = catalog_.find(req.resourceId);
+        PendingRequest item{resource, Money{}, Money{}, {}};
+
+        if (!resource) {
+            item.reason = "resource not found: " + req.resourceId;
+        } else if (req.quantity <= 0) {
+            item.reason = "quantity must be positive";
+        } else {
+            try {
+                const Budget& actualBudget = budgetFor(req.department);
+                (void)actualBudget;
+                item.preTaxCost = resource->costFor(req.quantity);
+                item.postTaxCost =
+                    calculatePostTaxCost(*resource, req.quantity);
+
+                const auto limit = titleLimit(resource->category());
+                auto& titles = simulatedTitles[resource->category()];
+                const bool alreadyPurchased =
+                    titles.count(req.resourceId) != 0;
+
+                if (limit && !alreadyPurchased && titles.size() >= *limit) {
+                    item.reason =
+                        std::string(categoryName(resource->category())) +
+                        " title limit exceeded: limit " +
+                        std::to_string(*limit);
+                } else {
+                    Budget& simulated = simulatedBudgets.at(&actualBudget);
+                    item.reason = simulated.check(
+                        resource->category(), req.quantity, item.postTaxCost);
+                    if (item.reason.empty()) {
+                        simulated.commit(resource->category(), req.quantity,
+                                         item.postTaxCost);
+                        titles.insert(req.resourceId);
+                    }
+                }
+            } catch (const std::invalid_argument& error) {
+                item.reason = error.what();
+            }
+        }
+
+        if (!item.reason.empty() && failure.empty()) {
+            failure = item.reason;
+        }
+        pending.push_back(std::move(item));
+    }
+
     std::vector<PurchaseRecord> results;
     results.reserve(reqs.size());
 
-    for (const auto& req : reqs) {
-        const Resource* r = catalog_.find(req.resourceId);
-        Money preTaxCost;
-        Money postTaxCost;
-        std::string why;
-
-        if (!r) {
-            why = "resource not found: " + req.resourceId;
-        } else if (req.quantity <= 0) {
-            why = "quantity must be positive";
-        } else {
-            preTaxCost = r->costFor(req.quantity);
-            postTaxCost = calculatePostTaxCost(*r, req.quantity);
-            (void)canPurchase(req.resourceId, req.quantity, req.department,
-                              &why);
-        }
-
-        if (why.empty()) {
-            results.push_back(
-                purchase(req.resourceId, req.quantity, req.department));
-        } else {
+    if (!failure.empty()) {
+        const std::string abortReason =
+            "batch aborted: another request was rejected";
+        for (std::size_t i = 0; i < reqs.size(); ++i) {
+            const auto& req = reqs[i];
+            const auto& item = pending[i];
+            std::string reason = item.reason.empty()
+                                     ? abortReason
+                                     : item.reason;
             PurchaseRecord& rejected =
-                record(r, req.resourceId, req.quantity, preTaxCost,
-                       postTaxCost, false, why);
+                record(item.resource, req.resourceId, req.quantity,
+                       item.preTaxCost, item.postTaxCost, false,
+                       std::move(reason));
             rejected.department = req.department;
             results.push_back(rejected);
         }
+        return results;
     }
 
+    for (const auto& req : reqs) {
+        results.push_back(
+            purchase(req.resourceId, req.quantity, req.department));
+    }
     return results;
 }
 

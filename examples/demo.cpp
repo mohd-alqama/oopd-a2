@@ -234,5 +234,44 @@ int main() {
     std::cout << "Next-year spending: " << nextYear.spent() << "\n";
     nextYear.print(std::cout);
 
+
+    // Q11 — All-or-Nothing Batch
+    std::cout << "\n=== Q11: All-or-Nothing Batch ===\n";
+    {
+        Catalog batchCatalog;
+        batchCatalog.emplace<Book>(
+            "BATCH-001", "Batch Book One",
+            std::vector<std::string>{"Author One"}, "ISBN-BATCH-001",
+            "Example Press", 2026, Money::of(100));
+        batchCatalog.emplace<Book>(
+            "BATCH-002", "Batch Book Two",
+            std::vector<std::string>{"Author Two"}, "ISBN-BATCH-002",
+            "Example Press", 2026, Money::of(100));
+
+        Budget batchBudget(Money::of(150));
+        AcquisitionManager batchManager(batchCatalog, batchBudget);
+
+        const std::vector<PurchaseRequest> batchRequests{
+            {"BATCH-001", 1, "General"},
+            {"BATCH-002", 1, "General"}
+        };
+
+        const auto batchResults = batchManager.processBatch(batchRequests, true);
+        for (const auto& result : batchResults) {
+            std::cout << result.resourceId << ": "
+                      << (result.approved ? "approved" : "rejected");
+            if (!result.approved) {
+                std::cout << " (" << result.reason << ")";
+            }
+            std::cout << '\n';
+        }
+
+        std::cout << "Budget spent after aborted batch: "
+                  << batchBudget.spent().toString() << '\n';
+        std::cout << "Holdings after aborted batch: "
+                  << batchCatalog.holdings("BATCH-001") +
+                     batchCatalog.holdings("BATCH-002") << '\n';
+    }
+
     return 0;
 }
