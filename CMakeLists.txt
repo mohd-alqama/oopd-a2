@@ -9,11 +9,11 @@ add_library(bookmgmt
     src/Money.cpp
     src/Resource.cpp
     src/Book.cpp
-    src/Journal.cpp
+    src/MT26063_Journal.cpp
     src/ElectronicResource.cpp
-    src/EBook.cpp
-    src/AudioBook.cpp
-    src/Thesis.cpp
+    src/MT26063_EBook.cpp
+    src/MT26063_AudioBook.cpp
+    src/MT26063_Thesis.cpp
     src/Budget.cpp
     src/Catalog.cpp
     src/Acquisition.cpp

@@ -6,8 +6,8 @@
 
 #include "bookmgmt/Exceptions.h"
 #include "bookmgmt/Book.h"
-#include "bookmgmt/EBook.h"
-#include "bookmgmt/Journal.h"
+#include "bookmgmt/MT26063_EBook.h"
+#include "bookmgmt/MT26063_Journal.h"
 
 namespace bookmgmt {
 

@@ -1,5 +1,6 @@
+// Name: MOHD ALQAMA | Roll No: MT26063
 
-#include "bookmgmt/Thesis.h"
+#include "bookmgmt/MT26063_Thesis.h"
 
 #include <ostream>
 #include <utility>
